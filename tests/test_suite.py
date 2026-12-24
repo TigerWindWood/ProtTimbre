@@ -90,6 +90,67 @@ class Pipeline(unittest.TestCase):
         for prop in ("solubility", "soluble_expression"):
             self.assertEqual(by_prop[prop]["statuses"], {"needs_ecoli_host": 3})
 
+    def test_verify_legacy_coverage_without_models_or_cache(self):
+        self.go()
+        manifest = self.manifest()
+        original = manifest.pop("coverage")
+        (self.out / "manifest.json").write_text(canonical(manifest))
+        (self.out / "cache.sqlite").unlink()
+        before = {p.name: p.read_bytes() for p in self.out.iterdir()}
+        with patch("prottimbre.cli.solve", side_effect=AssertionError):
+            self.assertEqual(self.call("verify", self.out, "--json"), 0, self.log)
+            self.assertEqual(json.loads(self.log)["coverage"], original)
+            self.assertEqual(self.call("verify", self.out, "--require-all"), 3)
+        self.assertEqual({p.name: p.read_bytes() for p in self.out.iterdir()}, before)
+
+    def test_verify_rejects_corrupt_file_and_missing_predictions(self):
+        self.go()
+        evidence = self.out / "biophysics.tsv"
+        header = evidence.read_text().splitlines()[0] + "\n"
+        evidence.write_text(header)
+        self.assertEqual(self.call("verify", self.out), 1)
+        self.assertIn("SHA-256 mismatch", self.log)
+        manifest = self.manifest()
+        manifest["sha256"]["biophysics.tsv"] = digest(header)
+        (self.out / "manifest.json").write_text(canonical(manifest))
+        self.assertEqual(self.call("verify", self.out), 1)
+        self.assertIn("Missing predicted evidence", self.log)
+
+    def test_verify_rejects_wrong_manifest_counts_and_unlisted_tables(self):
+        self.go()
+        manifest = self.manifest()
+        path = self.out / "manifest.json"
+        for key, value in [
+            ("rows", 99),
+            ("unique_sequences", 99),
+            ("measurement_rows", 99),
+            ("predictions_per_property", {}),
+            ("coverage", {}),
+            ("sha256", {**manifest["sha256"], "../extra": "unexpected"}),
+        ]:
+            with self.subTest(field=key):
+                path.write_text(canonical({**manifest, key: value}))
+                self.assertEqual(self.call("verify", self.out), 1)
+        path.write_text(canonical(manifest))
+        (self.out / "residues.tsv").write_text("old output")
+        self.assertEqual(self.call("verify", self.out), 1)
+        self.assertIn("Unlisted residues.tsv", self.log)
+
+    def test_verify_rejects_duplicate_or_misassigned_evidence(self):
+        self.go()
+        path = self.out / "biophysics.tsv"
+        content = path.read_text()
+        for changed in (
+            content + content.splitlines(keepends=True)[1],
+            content.replace("chain A,", "chain B,", 1),
+        ):
+            path.write_text(changed)
+            manifest = self.manifest()
+            manifest["sha256"]["biophysics.tsv"] = digest(changed)
+            (self.out / "manifest.json").write_text(canonical(manifest))
+            self.assertEqual(self.call("verify", self.out), 1)
+            self.assertIn("inconsistent prediction", self.log)
+
     def test_cache_context_and_other_job(self):
         path = self.root / "shared.sqlite"
         self.go("--cache", path)
@@ -162,6 +223,7 @@ class Pipeline(unittest.TestCase):
         self.assertEqual(table(self.out / "biophysics.tsv")[-1]["value"], "0")
         coverage = self.manifest()["coverage"]["by_property"]["solubility"]
         self.assertEqual((coverage["measurements"], coverage["predicted"]), (1, 0))
+        self.assertEqual(self.call("verify", self.out), 0, self.log)
         fn.write_text(head + row + row)
         self.go("--measurements", fn, code=1)
 
@@ -183,6 +245,7 @@ class Pipeline(unittest.TestCase):
         self.assertEqual(self.manifest()["stats"]["netsolp"]["failed"], 2)
         by_prop = self.manifest()["coverage"]["by_property"]
         self.assertEqual(by_prop["soluble_expression"]["statuses"], {"failed": 3})
+        self.assertEqual(self.call("verify", self.out, "--require-all"), 2, self.log)
 
     @staticmethod
     def synthetic_external(cmd, cwd, log):
@@ -245,6 +308,7 @@ class Pipeline(unittest.TestCase):
             self.assertEqual(a["n_predicted"], "5")
             self.assertEqual(self.manifest()["coverage"]["complete_rows"], 3)
             self.assertIn("Prediction coverage 15/15 (complete)", self.log)
+            self.assertEqual(self.call("verify", self.out, "--require-all"), 0, self.log)
             self.assertEqual(a["Tm_C"], "35.0")
             self.assertEqual(b["usability"], "0.1")
             self.assertEqual(a["usability"], "0.2")

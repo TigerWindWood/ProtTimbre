@@ -26,6 +26,12 @@ A successful run can produce only a subset of the five predictions. The [1CRN ex
 
 The terminal and `manifest.json` distinguish computed values, cached values, disabled models, failed calculations and the reasons for skipped records. [Coverage definitions](docs/evaluation.md#prediction-coverage) explain the counts.
 
+An existing results directory can be checked offline, including results from version 0.1.0. The command reads the saved tables and manifest without launching a predictor.
+
+```bash
+prottimbre verify runs/demo
+```
+
 ## Start from a structure
 
 For a folded protein, give ProtTimbre a PDB or mmCIF file. It extracts the sequence, locates aggregation hotspots and reports how much of each hotspot is exposed on the isolated chain and in the supplied assembly. Include the actual construct FASTA for a strict sequence check.

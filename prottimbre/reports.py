@@ -39,31 +39,36 @@ def measurements(path, allowed):
     with path.open(encoding="utf-8-sig", newline="") as f:
         reader = csv.DictReader(f, delimiter="\t", strict=True)
         require(sorted(reader.fieldnames or []) == sorted(COLUMNS), "Wrong measurement header")
-        result = []
-        seen = set()
-        for row in reader:
-            require(None not in row and None not in row.values(), "Ragged measurement row")
-            row = {k: v.strip() for k, v in row.items()}
-            require(row["evidence"] == "measured", "Only measurements accepted in --measurements")
-            require(
-                row["job"] in allowed and row["property"] in ENDPOINTS,
-                "Unknown measurement ID or property",
-            )
-            for k, v in row.items():
-                require(v and v.isprintable(), "Incomplete measurement")
-                if k in ("unit", "value", "source", "context"):
-                    require(
-                        v.lower() not in {"na", "n/a", "nan", "none", "null", "unknown", "-", "—"},
-                        "Missing measurement",
-                    )
-                if k != "value" or row["unit"] == "category":
-                    require(v[0] not in "=+-@", "Invalid text field")
-            if row["unit"] != "category":
-                num(row["value"])
-            tag = tuple(row[k] for k in ("job", "property", "source", "context", "replicate"))
-            require(tag not in seen, "Duplicate measurement")
-            seen.add(tag)
-            result.append(row)
+        return validate_measurements(reader, allowed)
+
+
+def validate_measurements(rows, allowed):
+    """Validate measured evidence on import and when reading archived results."""
+    result = []
+    seen = set()
+    for row in rows:
+        require(None not in row and None not in row.values(), "Ragged measurement row")
+        row = {k: v.strip() for k, v in row.items()}
+        require(row["evidence"] == "measured", "Only measurements accepted in --measurements")
+        require(
+            row["job"] in allowed and row["property"] in ENDPOINTS,
+            "Unknown measurement ID or property",
+        )
+        for k, v in row.items():
+            require(v and v.isprintable(), "Incomplete measurement")
+            if k in ("unit", "value", "source", "context"):
+                require(
+                    v.lower() not in {"na", "n/a", "nan", "none", "null", "unknown", "-", "—"},
+                    "Missing measurement",
+                )
+            if k != "value" or row["unit"] == "category":
+                require(v[0] not in "=+-@", "Invalid text field")
+        if row["unit"] != "category":
+            num(row["value"])
+        tag = tuple(row[k] for k in ("job", "property", "source", "context", "replicate"))
+        require(tag not in seen, "Duplicate measurement")
+        seen.add(tag)
+        result.append(row)
     return result
 
 

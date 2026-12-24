@@ -161,8 +161,10 @@ def build_parser():
     a.set_defaults(func=assess)
     from .benchmark import add_command
     from .doctor import add_command as add_doctor
+    from .verify import add_command as add_verify
 
     add_doctor(sub)
+    add_verify(sub)
 
     add_command(sub)
     return p
