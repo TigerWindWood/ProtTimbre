@@ -20,6 +20,12 @@ prottimbre assess --fasta examples/proteins.fasta \
 
 Open `runs/demo/properties.tsv`. The four artificial records contain three distinct sequences. Run the command again to verify cache hits. Replace the example FASTA with your own sequences and omit `--metadata` to start a new screen.
 
+### Read the coverage summary
+
+A successful run can produce only a subset of the five predictions. The [1CRN example](examples/1crn) reports **1/5 predictions** and **0/1 rows with all endpoints**. The four disabled endpoints have no values. A measured zero is a valid observation. Sequence descriptors and surface areas are reported separately.
+
+The terminal and `manifest.json` distinguish computed values, cached values, disabled models, failed calculations and the reasons for skipped records. [Coverage definitions](docs/evaluation.md#prediction-coverage) explain the counts.
+
 ## Start from a structure
 
 For a folded protein, give ProtTimbre a PDB or mmCIF file. It extracts the sequence, locates aggregation hotspots and reports how much of each hotspot is exposed on the isolated chain and in the supplied assembly. Include the actual construct FASTA for a strict sequence check.

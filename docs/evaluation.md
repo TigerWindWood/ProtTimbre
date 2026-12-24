@@ -53,6 +53,12 @@ Use the existing job ID, a property from `solubility`, `soluble_expression`, `ag
 
 `manifest.json` reports counts and checksums for the current result files. Use a dedicated output directory for each distinct analysis. Exit code 0 indicates successful execution of eligible tools, 1 is invalid input or a setup error, 2 flags failed batches, and 3 indicates unmet `--require-all` coverage. Review the status columns even on a successful run.
 
+## Prediction coverage
+
+Each distinct job and chain contributes one opportunity per endpoint, even when multiple jobs share the same sequence. The denominator is five times the number of rows in `properties.tsv`. The numerator counts computed and cached predictions, including numeric zeros. A row is complete only when all five values are present. Coverage measures availability. Assess predictive accuracy separately against independent observations.
+
+In `manifest.json`, `coverage.by_property` records the prediction count, the number of experimental records (including replicates) and the frequency of each model status. An experimental record never fills a missing prediction. The two NetSolP endpoints have separate entries even though they share a model invocation. The original `predictions_per_property` counts are retained. The `stats` section counts distinct model requests for computed, cached and failed results, so it can differ from row counts.
+
 ## Does structure help?
 
 Collect independent experimental outcomes. Keep each family, parental backbone and its mutants in the same split. Freeze any thresholds or fitted model on training and validation data. Compare scores on the same held-out records and preserve the assay context. A difference on a small set is uncertain. Consider resampling entire families to estimate uncertainty.

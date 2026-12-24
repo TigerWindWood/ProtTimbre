@@ -68,6 +68,28 @@ class Pipeline(unittest.TestCase):
             digest((self.out / "properties.tsv").read_text()),
         )
 
+    def test_prediction_counts_use_chains_instead_of_cache_keys(self):
+        self.go()
+        self.assertIn("Prediction coverage 3/15 (partial)", self.log)
+        self.assertIn("Rows with all endpoints 0/3", self.log)
+        coverage = self.manifest()["coverage"]
+        self.assertEqual(coverage["by_property"]["aggregation"]["statuses"], {"computed": 3})
+        self.assertEqual(coverage["by_property"]["solubility"]["statuses"], {"disabled": 3})
+        self.assertEqual(self.manifest()["stats"]["aggrescan"]["computed"], 2)
+        self.go("--require-all", code=3)
+        cached = self.manifest()["coverage"]["by_property"]["aggregation"]
+        self.assertEqual(cached["statuses"], {"cached": 3})
+        self.assertEqual(cached["predicted"], 3)
+
+    def test_no_predictions_and_skipped_reasons(self):
+        self.go("--only", "descriptors")
+        self.assertIn("Prediction coverage 0/15 (none)", self.log)
+        self.assertEqual(self.manifest()["coverage"]["predicted"], 0)
+        self.go("--config", EX / "models.json", "--only", "netsolp")
+        by_prop = self.manifest()["coverage"]["by_property"]
+        for prop in ("solubility", "soluble_expression"):
+            self.assertEqual(by_prop[prop]["statuses"], {"needs_ecoli_host": 3})
+
     def test_cache_context_and_other_job(self):
         path = self.root / "shared.sqlite"
         self.go("--cache", path)
@@ -138,6 +160,8 @@ class Pipeline(unittest.TestCase):
         fn.write_text(head + row)
         self.go("--measurements", fn)
         self.assertEqual(table(self.out / "biophysics.tsv")[-1]["value"], "0")
+        coverage = self.manifest()["coverage"]["by_property"]["solubility"]
+        self.assertEqual((coverage["measurements"], coverage["predicted"]), (1, 0))
         fn.write_text(head + row + row)
         self.go("--measurements", fn, code=1)
 
@@ -157,6 +181,8 @@ class Pipeline(unittest.TestCase):
         self.assertEqual(r["usability"], "")
         self.assertEqual(r["netsolp_status"], "failed")
         self.assertEqual(self.manifest()["stats"]["netsolp"]["failed"], 2)
+        by_prop = self.manifest()["coverage"]["by_property"]
+        self.assertEqual(by_prop["soluble_expression"]["statuses"], {"failed": 3})
 
     @staticmethod
     def synthetic_external(cmd, cwd, log):
@@ -217,6 +243,8 @@ class Pipeline(unittest.TestCase):
             a, b, c = self.go(*args)
             self.assertEqual(call.call_count, 3)
             self.assertEqual(a["n_predicted"], "5")
+            self.assertEqual(self.manifest()["coverage"]["complete_rows"], 3)
+            self.assertIn("Prediction coverage 15/15 (complete)", self.log)
             self.assertEqual(a["Tm_C"], "35.0")
             self.assertEqual(b["usability"], "0.1")
             self.assertEqual(a["usability"], "0.2")

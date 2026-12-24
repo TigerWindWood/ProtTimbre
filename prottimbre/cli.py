@@ -8,6 +8,7 @@ from pathlib import Path
 
 from . import __version__
 from .common import AA, TOOLS, digest, require
+from .coverage import print_coverage
 from .engine import solve
 from .inputs import CLASSES, configure, contexts, inputs, validate_items
 from .reports import measurements, report
@@ -88,11 +89,11 @@ def assess(args):
     stats = solve(config, records, sequences, args)
     summary = report(records, stats, config, args, measured, residues, structure_stats)
     print(f"{len(records)} records, {len(sequences)} unique sequences. Results in {args.out}")
-    print("Predictions by endpoint", summary["predictions_per_property"])
+    print_coverage(summary["coverage"])
     if any(t["failed"] for t in stats.values()):
         print("Some model batches failed. Inspect the status columns and logs.", file=sys.stderr)
         return 2
-    if args.require_all and any(r["n_predicted"] != 5 for r in records):
+    if args.require_all and summary["coverage"]["complete_rows"] != len(records):
         print("Incomplete five-property coverage.", file=sys.stderr)
         return 3
     return 0
