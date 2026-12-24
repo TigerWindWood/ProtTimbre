@@ -1,0 +1,151 @@
+"""Cache and run independent prediction tasks by their actual inputs."""
+
+import json
+import sqlite3
+import subprocess
+import sys
+import tempfile
+from collections import defaultdict
+from pathlib import Path
+
+from .adapters import ADAPTERS, aggregate, descriptors, validate
+from .common import AA, VERSION, canonical, digest
+
+
+def eligibility(name, seq, meta):
+    if meta.get("sequence_source") in ("coordinate_break", "nonstandard_polymer"):
+        return "unverified_construct"
+    if set(seq) - AA:
+        return "noncanonical"
+    if name == "descriptors":
+        return ""
+    if name == "aggrescan":
+        return "length_lt_5" if len(seq) < 5 else ""
+    if name == "netsolp":
+        if meta["host"] != "ecoli":
+            return "needs_ecoli_host"
+        if meta["protein_class"] in ("membrane", "peptide", "disordered"):
+            return "outside_expression_scope"
+    if name == "deepstabp" and (meta["growth_c"] is None or not meta["mode"]):
+        return "needs_growth_c_and_mode"
+    if name in ("stoic", "netsolp") and len(seq) > 1022:
+        return "length_gt_1022"
+    return ""
+
+
+def settings(name, base, m):
+    if name == "deepstabp":
+        return dict(base, growth_c=m["growth_c"], mode=m["mode"])
+    return base
+
+
+def public_settings(config):
+    # Version labels identify the user's model snapshots. Do not publish local paths.
+    return {
+        k: v
+        for k, v in config.items()
+        if k in {"version", "ph", "mode", "growth_c", "device", "threads"}
+        or k == "model"
+        and v in ("ESM1b", "Distilled", "ESM12", "Both")
+    }
+
+
+def invoke(name, c, batch, out):
+    if name == "descriptors":
+        return list(descriptors(batch, c["ph"]))
+    if name == "aggrescan":
+        return list(aggregate(batch))
+    with tempfile.TemporaryDirectory(prefix=f".{name}-", dir=out) as work:
+        return list(ADAPTERS[name](batch, c, Path(work), out / (name + ".log")))
+
+
+def solve_tool(name, base, records, sequences, db, args):
+    pending = defaultdict(dict)
+    mapped = defaultdict(list)
+    stats = {"unique_requested": 0, "computed": 0, "cache_hits": 0, "failed": 0, "skipped_rows": 0}
+    status = name + "_status"
+    for r in records:
+        sid = r["seq_sha256"]
+        reason = eligibility(name, sequences[sid], r)
+        if reason:
+            r[status] = reason
+            stats["skipped_rows"] += 1
+            continue
+        c = settings(name, base, r)
+        signature = canonical(c)
+        mapped[signature, sid].append(r)
+        pending[signature][sid] = sequences[sid]
+    for signature, group in pending.items():
+        c = json.loads(signature)
+        identity = digest(canonical([VERSION, name, c]))
+        keys = list(group)
+        stats["unique_requested"] += len(keys)
+        fresh = []
+
+        def apply(sid, rec, origin):
+            for r in mapped[signature, sid]:
+                r.update(rec)
+                r[status] = origin
+
+        for key in keys:
+            old = (
+                None
+                if args.refresh
+                else db.execute(
+                    "SELECT result FROM scores WHERE model=? AND seq=?", (identity, key)
+                ).fetchone()
+            )
+            if old:
+                apply(key, validate(name, json.loads(old[0])), "cached")
+                stats["cache_hits"] += 1
+            else:
+                fresh.append(key)
+        for start in range(0, len(fresh), args.batch_size):
+            batch = {key: group[key] for key in fresh[start : start + args.batch_size]}
+            try:
+                pairs = invoke(name, c, batch, args.out)
+                if len(pairs) != len(batch) or {k for k, _ in pairs} != set(batch):
+                    raise ValueError("Missing, duplicate or unknown result IDs")
+                checked = {k: validate(name, rec) for k, rec in pairs}
+            except (
+                ValueError,
+                TypeError,
+                KeyError,
+                ImportError,
+                OSError,
+                subprocess.CalledProcessError,
+            ) as e:
+                msg = f"{name} batch {1 + start // args.batch_size}: {type(e).__name__} {e}"
+                print(msg, file=sys.stderr)
+                with (args.out / (name + ".log")).open("a", encoding="utf8") as log:
+                    print(msg, file=log)
+                for key in batch:
+                    apply(key, {}, "failed")
+                stats["failed"] += len(batch)
+                continue
+            with db:
+                db.executemany(
+                    "INSERT OR REPLACE INTO scores VALUES(?,?,?)",
+                    [(identity, k, canonical(v)) for k, v in checked.items()],
+                )
+            for key, rec in checked.items():
+                apply(key, rec, "computed")
+            stats["computed"] += len(batch)
+    return stats
+
+
+def solve(config, records, sequences, args):
+    path = args.cache or args.out / "cache.sqlite"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    db = sqlite3.connect(path, timeout=60)
+    try:
+        db.execute(
+            "CREATE TABLE IF NOT EXISTS scores (model TEXT,seq TEXT,result TEXT,PRIMARY KEY(model,seq))"
+        )
+        stats = {}
+        for name, c in config.items():
+            stats[name] = solve_tool(name, c, records, sequences, db, args)
+            print(name, stats[name], flush=True)
+        return stats
+    finally:
+        db.close()

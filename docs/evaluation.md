@@ -1,0 +1,83 @@
+# Interpreting ProtTimbre results
+
+[Overview](../README.md) · [Model setup](models.md)
+
+## Coordinate input and sequence mapping
+
+`--structure` accepts one PDB, CIF or mmCIF file, including gzip compression, or a directory of such files. Names without suffixes become job IDs. Use unique stems. For a directory without top-level coordinate files the reader also recognizes `job/job_model.cif`. Only the first coordinate model is analyzed. Use a separate file for each conformer to compare multiple conformers. Supply the biological assembly you want to evaluate. Crystal symmetry and assembly operations are never expanded automatically.
+
+`--chain` selects an author chain ID for reporting. Other protein chains remain in the surface calculation. A blank author ID is reported as `_`. Nonprotein components, membranes, ligands, ions, waters and hydrogens are excluded. Each residue uses shared atoms plus the alternate conformer with the greatest summed occupancy. Discarded components may affect surface exposure. Inspect coordinate coverage and incomplete residues before interpreting values.
+
+When available, the parser maps observed residues to the declared SEQRES or entity polymer sequence. For interrupted PDB sequences it prefers author positions that agree with the entire declared index mapping, then uses Gemmi alignment. Repeats and unusual numbering can make missing-residue placement ambiguous. Check `auth_residue` against `seq_position`. Without a declared sequence, `coordinates_only` indicates that terminal truncations may be invisible. An apparent chain break in this mode suppresses sequence predictions unless a matching reference is supplied.
+
+- With `--fasta`, each ID is the first FASTA header token. Use one matching filename per ID, optionally ending in `_model`. Specify `--chain` for a multichain model. One file and one FASTA record may have different names if their sequences agree.
+- With `--run`, each selected DesignChord job and chain must match its structure. The plan checksum is verified. The same sequence can be associated with multiple structures.
+- An explicit reference mismatch fails validation. Noncanonical sequence letters are flagged. Heavy-atom adequacy is a basic check, not full structure validation. CA-only models are excluded from surface calculations. For predicted structures only, `--plddt` reads Cα B values on the 0–100 scale. Do not enable it for experimental B factors.
+
+## Readouts and units
+
+| Output | Meaning |
+| --- | --- |
+| `MW_Da`, `pI`, `charge` | Average molecular mass in Da, predicted isoelectric point and estimated charge at `charge_pH`, which defaults to 7 |
+| `GRAVY`, `aromatic_fraction` | Mean Kyte–Doolittle hydropathy and fraction of aromatic residues |
+| `epsilon280_reduced`, `epsilon280_oxidized` | Predicted molar extinction coefficients at 280 nm, in M⁻¹ cm⁻¹, for reduced or paired cysteines |
+| `Na4vSS`, `nHS`, `NnHS` | Normalized AGGRESCAN propensity, hotspot count and count per 100 residues. Higher propensity indicates greater sequence-level concern. |
+| `sasa_isolated_A2`, `sasa_assembly_A2` | Solvent-accessible area of the selected chain alone and in the supplied set of protein chains, in Å². Coordinates are fixed. |
+| `buried_by_partners_A2` | One chain's loss of exposure in the assembly. Summing two chain losses includes both sides of a binary interface. |
+| `hydrophobic_sc_*` | Side-chain surface area for A, V, I, L, M, F, W and Y in the two contexts. This explicit residue set is a convention. |
+| `hotspot_sc_*` | Side-chain surface area for observed residues within sequence aggregation hotspots |
+| `hotspot_sc_fraction` | Hotspot side-chain area in the assembly divided by the chain's total solvent-accessible area in that assembly |
+| `solubility`, `usability` | NetSolP S and U scores. Neither estimates an absolute concentration or a yield. |
+| `Tm_C` | Predicted apparent melting point in the specified thermal proteome profiling context |
+| `copies`, `top1_score`, `top3` | Stoic's leading copy number, its model score and up to three ranked candidates for the isolated sequence |
+
+ProtTimbre uses the Biopython Shrake–Rupley calculation with a 1.4 Å probe and 100 points per atom by default. Increase `--sasa-points` for a convergence check. Protein surfaces are cached by decompressed file digest and settings. The cache contains sequence and structure-derived data and belongs in local storage. The sequence score uses protpy 1.6.0 with its length-dependent window option and its terminal treatment. `residues.tsv` maps runs of five or more consecutive above-threshold residues without proline onto observed coordinates.
+
+**Surface evidence is descriptive.** The exposed hotspot fraction combines a sequence profile with geometry. It is neither the Aggrescan3D algorithm nor a calibrated aggregation probability. A small exposed area may reflect burial in the supplied structure, missing side chains or an uncertain conformation. In membrane proteins, a hydrophobic surface can be membrane-facing. Stoichiometry specified in the coordinates does not establish the solution state.
+
+## Selection and reporting
+
+One `properties.tsv` row represents one job and chain. `--metadata` can override `protein_class`, `host`, `growth_c`, `mode`, `target_copies` and `group`. Blank metadata cells inherit command-line defaults. A group should represent comparable constructs measured under a common protocol. Use separate runs for different reference scenarios when necessary.
+
+`--pareto` requires an explicit group, `protein_class=soluble`, `host=ecoli`, desired homomer copy number and complete objective values. The comparison uses higher U, higher Tm and lower Na4vSS. To compare the joint geometry-based feature instead, specify `--aggregation-axis hotspot_sc_fraction`. This requires a structure and excludes partial models. Use consistent assembly contexts and compare similarly complete structures. These two comparisons answer different questions.
+
+`front` means no other eligible candidate in that group does at least as well on all objectives and strictly better on one. `dominated` describes a candidate with such a comparator. `review_state`, `review_structure`, `incomplete`, `no_comparator` and `out_of_scope` explain why a row did not participate. None of these statuses establishes experimental success.
+
+`biophysics.tsv` contains one row per successful primary endpoint, plus records from `--measurements`. Provide a UTF-8 tab-delimited file with this header.
+
+```text
+job	property	evidence	value	unit	context	source	replicate
+```
+
+Use the existing job ID, a property from `solubility`, `soluble_expression`, `aggregation`, `thermal_stability` or `oligomeric_state`, and `measured` for evidence. For multiple chains identify the construct or chain in the context. Provide a finite number and unit, or a text label with `category`. Keep measurements and computed outputs in separate files. The supplied structural descriptors stay in the wide and residue tables. They do not count as extra predictions of the five primary properties.
+
+`manifest.json` reports counts and checksums for the current result files. Use a dedicated output directory for each distinct analysis. Exit code 0 indicates successful execution of eligible tools, 1 is invalid input or a setup error, 2 flags failed batches, and 3 indicates unmet `--require-all` coverage. Review the status columns even on a successful run.
+
+## Does structure help?
+
+Collect independent experimental outcomes. Keep each family, parental backbone and its mutants in the same split. Freeze any thresholds or fitted model on training and validation data. Compare scores on the same held-out records and preserve the assay context. A difference on a small set is uncertain. Consider resampling entire families to estimate uncertainty.
+
+```bash
+prottimbre benchmark --predictions runs/structures/properties.tsv \
+  --labels aggregation.tsv --task binary --score hotspot_sc_fraction \
+  --baseline Na4vSS -o runs/structures/comparison.json
+```
+
+The label file has `job`, `chain` and `label` with one prespecified outcome per job and chain. A value of 1 represents greater aggregation risk in this example. Keep only quality-controlled structures and remove redundant observations before benchmarking. The command performs no data splitting or model fitting. It reports the common set of labeled records with both scores present, exclusions, each metric and the paired difference (score minus baseline). Negative differences in error metrics favor the new score.
+
+| Task | Metrics |
+| --- | --- |
+| `binary` | AUROC, average precision (stepwise PR area), prevalence. Add a prespecified `--threshold` for accuracy and MCC. A separate `--baseline-threshold` is supported. |
+| `multiclass` | Accuracy, macro-F1 and MCC for exact class labels. For `copies` use integer strings as labels. |
+| `association` | Spearman and Pearson for two continuous scales |
+| `regression` | MAE, RMSE, Spearman and Pearson. Use matching physical units. |
+
+### References
+
+- [Biopython ProtParam](https://biopython.org/docs/latest/api/Bio.SeqUtils.ProtParam.html) and [Shrake–Rupley SASA](https://biopython.org/docs/latest/api/Bio.PDB.SASA.html)
+- [AGGRESCAN](https://doi.org/10.1186/1471-2105-8-65) and [protpy descriptors](https://protpy.readthedocs.io/en/latest/descriptors.html)
+- [Aggregation and burial in folded structures](https://doi.org/10.1093/nar/gkv359)
+- [NetSolP](https://doi.org/10.1093/bioinformatics/btab801)
+- [DeepSTABp](https://pmc.ncbi.nlm.nih.gov/articles/PMC10138888/)
+- [Stoic](https://doi.org/10.1093/bioinformatics/btag448)
+- [AlphaFold confidence interpretation](https://www.ebi.ac.uk/training/online/courses/alphafold/inputs-and-outputs/evaluating-alphafolds-predicted-structures-using-confidence-scores/plddt-understanding-local-confidence/)

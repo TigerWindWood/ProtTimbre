@@ -1,0 +1,30 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "prottimbre"
+version = "0.1.0"
+requires-python = ">=3.10"
+description = "Protein property assessment for structures and FASTA libraries, with modular predictors and benchmarking"
+readme = "README.md"
+dependencies = ["gemmi>=0.7.4,<0.8","biopython==1.87", "protpy==1.6.0", "numpy>=2,<3", "pandas>=2.0.2,<3"]
+
+[project.optional-dependencies]
+benchmark = ["scikit-learn>=1.5,<2","scipy>=1.13,<2"]
+
+[project.scripts]
+prottimbre = "prottimbre.cli:main"
+
+[project.urls]
+Repository = "https://github.com/TigerWindWood/ProtTimbre"
+
+[tool.setuptools]
+packages = ["prottimbre"]
+
+[tool.ruff]
+line-length=100
+target-version="py310"
+
+[tool.ruff.lint]
+select=["E4","E7","E9","F","I"]

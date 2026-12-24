@@ -1,0 +1,5 @@
+job	chain	protein_class	host	growth_c	mode	target_copies	group
+demo_01	A	soluble	ecoli	37	Lysate	1	illustration
+demo_02	A	soluble	ecoli	37	Lysate	1	illustration
+demo_03	A	membrane	unspecified			2	membrane_control
+demo_04	A	soluble	ecoli	37	Lysate	1	illustration
