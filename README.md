@@ -68,15 +68,6 @@ Use `--metadata` for mixed libraries. Membrane segments can raise sequence aggre
 - `--pareto` identifies trade-offs between higher usability, lower aggregation propensity and higher apparent melting point for a declared, comparable cohort. Solubility remains visible without receiving a second vote. A predicted state mismatch is flagged for review.
 - `prottimbre benchmark` evaluates a specified endpoint against labels. Report held-out results by protein family and experimental context. The bundled labels only exercise the software.
 
-### Optional DesignChord integration
-
-```bash
-prottimbre assess --run runs/design -o runs/properties
-designchord collect -o runs/design --biophysics runs/properties/biophysics.tsv
-```
-
-The first command reads the prepared plan. Add the same model options as for FASTA input to extend the report. For a multichain design use `--chain B` to assess only the designated chain. Stoic estimates self-association of each isolated sequence in this workflow. The tool does not infer heteromer stoichiometry from a batch of unrelated records.
-
 ## Test the contribution of structure
 
 Use an independent aggregation assay to compare the sequence score with the fraction of accessible surface contributed by hotspot side chains. Both scoring methods are evaluated on the same matched records. This is an empirical check, not a claim of higher accuracy.
