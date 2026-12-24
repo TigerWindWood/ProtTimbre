@@ -61,15 +61,6 @@ prottimbre assess --structure structures/ --config config.local.json \
 
 混合蛋白库可参考 `examples/metadata.tsv` 逐条设置条件。其他宿主不套用大肠杆菌表达评分。缺失值、条件不适用和软件执行失败由状态列区分。即使没有实验数据也可以导出预测结果。
 
-## 与 DesignChord 联用
-
-```bash
-prottimbre assess --run runs/design --structure runs/design/af3 -o runs/properties
-designchord collect -o runs/design --biophysics runs/properties/biophysics.tsv
-```
-
-如果只有准备好的 `plan.json`，可先省略 `--structure`。结构准备好后再次运行并复用缓存。输入目录应包含与任务名对应的结构，或 `任务名/任务名_model.cif`。程序只读取设计计划，不会重新提交结构预测。
-
 ## 检验结构信息是否提高准确率
 
 对同一批有实验标签的蛋白，按同源家族或亲本骨架分组留出测试集。聚集实验标签用 `job`、`chain`、`label` 三列，发生聚集记为 1。下面的命令仅使用两种评分和标签都存在的行。
