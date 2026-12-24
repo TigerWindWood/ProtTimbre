@@ -23,3 +23,15 @@ prottimbre assess --structure runs/1crn/1crn.pdb --sasa-points 960 -o runs/1crn/
 ```
 
 The example uses experimental coordinates and the default 1.4 Å solvent probe. No pLDDT interpretation or optional neural models were used. The coordinate calculation was also repeated after converting the same model to mmCIF using Gemmi 0.7.5. The default residue tables agreed across all 46 residues. This is an implementation check. Assess predictive performance with [paired experimental benchmarks](../../docs/evaluation.md).
+
+## Check the archived results
+
+```bash
+prottimbre verify runs/1crn/default
+prottimbre verify runs/1crn/dense
+python examples/1crn/check_outputs.py runs/1crn
+```
+
+Each example has one predicted endpoint, zero experimental records and four disabled endpoints. Both reports should show `Prediction coverage 1/5 (partial)`. The two surface sampling resolutions correspond to the same protein and do not constitute independent biological observations.
+
+The final command checks the coordinate digest and the published readouts using the saved reports. It compares all 46 residues across seven columns at 100 points. At 960 points it checks the residue identifiers and hotspot assignments, the two reported side-chain areas and the reported surface fraction. It requires the pinned PDB snapshot and exits with an error on disagreement.

@@ -14,7 +14,9 @@ import gemmi
 
 from prottimbre.adapters import aggregate
 from prottimbre.cli import main
+from prottimbre.common import digest
 from prottimbre.structure import hotspot_mask
+from prottimbre.verify import check_results
 
 
 def fixture(path, two=False, alpha_only=False, missing=False):
@@ -85,6 +87,19 @@ class Geometry(unittest.TestCase):
             json.loads((self.dest / "manifest.json").read_text())["structure"]["cache_hits"], 1
         )
         self.assertEqual(len(table(self.dest / "residues.tsv")), 6)
+
+    def test_verify_multichain_residue_counts(self):
+        fixture(self.pdb, two=True)
+        self.runstructure(self.pdb)
+        self.assertEqual(check_results(self.dest)["coverage"]["rows"], 2)
+        path = self.dest / "residues.tsv"
+        path.write_text("".join(path.read_text().splitlines(keepends=True)[:-1]))
+        manifest = self.dest / "manifest.json"
+        data = json.loads(manifest.read_text())
+        data["sha256"]["residues.tsv"] = digest(path.read_text())
+        manifest.write_text(json.dumps(data))
+        with self.assertRaisesRegex(ValueError, "residue counts"):
+            check_results(self.dest)
 
     def test_mmcif_plddt_gz(self):
         fixture(self.pdb)

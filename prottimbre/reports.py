@@ -10,6 +10,7 @@ from pathlib import Path
 
 from .adapters import num
 from .common import COLUMNS, ENDPOINTS, FIELDS, TOOLS, VERSION, digest, require
+from .coverage import summarize
 from .engine import public_settings
 from .inputs import META
 
@@ -38,31 +39,36 @@ def measurements(path, allowed):
     with path.open(encoding="utf-8-sig", newline="") as f:
         reader = csv.DictReader(f, delimiter="\t", strict=True)
         require(sorted(reader.fieldnames or []) == sorted(COLUMNS), "Wrong measurement header")
-        result = []
-        seen = set()
-        for row in reader:
-            require(None not in row and None not in row.values(), "Ragged measurement row")
-            row = {k: v.strip() for k, v in row.items()}
-            require(row["evidence"] == "measured", "Only measurements accepted in --measurements")
-            require(
-                row["job"] in allowed and row["property"] in ENDPOINTS,
-                "Unknown measurement ID or property",
-            )
-            for k, v in row.items():
-                require(v and v.isprintable(), "Incomplete measurement")
-                if k in ("unit", "value", "source", "context"):
-                    require(
-                        v.lower() not in {"na", "n/a", "nan", "none", "null", "unknown", "-", "—"},
-                        "Missing measurement",
-                    )
-                if k != "value" or row["unit"] == "category":
-                    require(v[0] not in "=+-@", "Invalid text field")
-            if row["unit"] != "category":
-                num(row["value"])
-            tag = tuple(row[k] for k in ("job", "property", "source", "context", "replicate"))
-            require(tag not in seen, "Duplicate measurement")
-            seen.add(tag)
-            result.append(row)
+        return validate_measurements(reader, allowed)
+
+
+def validate_measurements(rows, allowed):
+    """Validate measured evidence on import and when reading archived results."""
+    result = []
+    seen = set()
+    for row in rows:
+        require(None not in row and None not in row.values(), "Ragged measurement row")
+        row = {k: v.strip() for k, v in row.items()}
+        require(row["evidence"] == "measured", "Only measurements accepted in --measurements")
+        require(
+            row["job"] in allowed and row["property"] in ENDPOINTS,
+            "Unknown measurement ID or property",
+        )
+        for k, v in row.items():
+            require(v and v.isprintable(), "Incomplete measurement")
+            if k in ("unit", "value", "source", "context"):
+                require(
+                    v.lower() not in {"na", "n/a", "nan", "none", "null", "unknown", "-", "—"},
+                    "Missing measurement",
+                )
+            if k != "value" or row["unit"] == "category":
+                require(v[0] not in "=+-@", "Invalid text field")
+        if row["unit"] != "category":
+            num(row["value"])
+        tag = tuple(row[k] for k in ("job", "property", "source", "context", "replicate"))
+        require(tag not in seen, "Duplicate measurement")
+        seen.add(tag)
+        result.append(row)
     return result
 
 
@@ -158,11 +164,8 @@ def report(records, stats, config, args, measured, residues, structure_stats):
         columns += FIELDS[name]
     columns += ["target_match", "pareto", "n_predicted"] + [t + "_status" for t in TOOLS]
     observations = []
-    coverage = {p: 0 for p in ENDPOINTS}
     for r in records:
         obs = list(predicted(r, config))
-        for o in obs:
-            coverage[o["property"]] += 1
         observations.extend(obs)
         r["n_predicted"] = len(obs)
         for name in TOOLS:
@@ -173,6 +176,7 @@ def report(records, stats, config, args, measured, residues, structure_stats):
     }
     if args.structure:
         outputs["residues.tsv"] = tsv(residues, RESIDUE_FIELDS)
+    coverage = summarize(records, measured)
     summary = {
         "structure": structure_stats or None,
         "aggregation_axis": args.aggregation_axis if args.pareto else None,
@@ -182,7 +186,10 @@ def report(records, stats, config, args, measured, residues, structure_stats):
         "unique_sequences": len({r["seq_sha256"] for r in records}),
         "models": {n: public_settings(c) for n, c in config.items()},
         "stats": stats,
-        "predictions_per_property": coverage,
+        "predictions_per_property": {
+            prop: data["predicted"] for prop, data in coverage["by_property"].items()
+        },
+        "coverage": coverage,
         "measurement_rows": len(measured),
         "comparison": bool(args.pareto),
         "sha256": {n: digest(s) for n, s in outputs.items()},

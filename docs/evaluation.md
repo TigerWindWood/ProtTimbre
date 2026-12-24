@@ -53,6 +53,26 @@ Use the existing job ID, a property from `solubility`, `soluble_expression`, `ag
 
 `manifest.json` reports counts and checksums for the current result files. Use a dedicated output directory for each distinct analysis. Exit code 0 indicates successful execution of eligible tools, 1 is invalid input or a setup error, 2 flags failed batches, and 3 indicates unmet `--require-all` coverage. Review the status columns even on a successful run.
 
+## Prediction coverage
+
+Each distinct job and chain contributes one opportunity per endpoint, even when multiple jobs share the same sequence. The denominator is five times the number of rows in `properties.tsv`. The numerator counts computed and cached predictions, including numeric zeros. A row is complete only when all five values are present. Coverage measures availability. Assess predictive accuracy separately against independent observations.
+
+In `manifest.json`, `coverage.by_property` records the prediction count, the number of experimental records (including replicates) and the frequency of each model status. An experimental record never fills a missing prediction. The two NetSolP endpoints have separate entries even though they share a model invocation. The original `predictions_per_property` counts are retained. The `stats` section counts distinct model requests for computed, cached and failed results, so it can differ from row counts.
+
+## Verify an archived assessment
+
+```bash
+prottimbre verify runs/demo
+prottimbre verify runs/demo --json
+prottimbre verify runs/demo --require-all
+```
+
+Keep the original `manifest.json`, `properties.tsv`, `biophysics.tsv` and, for coordinate input, `residues.tsv` together. Verification reads these files without loading checkpoints or opening a cache. It compares SHA-256 digests, checks row and sequence counts, reconciles predicted values and their contexts with the evidence table, validates measured records and checks the number of observed residues per chain. It also detects a stale residue table in a sequence-only directory. For earlier manifests without `coverage`, the command derives the counts in memory and leaves the files unchanged.
+
+Exit status 1 indicates invalid or inconsistent results. Status 2 indicates that a model failed during the original assessment. Status 3 indicates incomplete coverage when `--require-all` is requested. Otherwise the status is 0. The JSON summary goes to standard output. File agreement depends on a trusted manifest. It does not authenticate the source of the data.
+
+For purified samples, keep the batch identifier, assay, measurement conditions, unit and replicate identifier with the original observation. A purification usability score and a measured yield represent distinct quantities. Likewise, a thermal proteome profiling estimate and a transition temperature measured on a purified sample can describe different experimental systems. Verify comparability before pairing observations for a performance analysis.
+
 ## Does structure help?
 
 Collect independent experimental outcomes. Keep each family, parental backbone and its mutants in the same split. Freeze any thresholds or fitted model on training and validation data. Compare scores on the same held-out records and preserve the assay context. A difference on a small set is uncertain. Consider resampling entire families to estimate uncertainty.
