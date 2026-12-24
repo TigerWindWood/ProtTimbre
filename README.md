@@ -2,7 +2,7 @@
 
 **Assess protein properties from structures, sequences or both.** Use ProtTimbre on natural sequences, designed proteins or variant libraries. Each input keeps its own identifier, experimental context and per-model status. The same sequence can be evaluated once and mapped back to many designs.
 
-[中文指南](docs/guide.zh.md) · [Model setup](docs/models.md) · [Output and benchmarking](docs/evaluation.md) · [DesignChord](https://github.com/TigerWindWood/DesignChord)
+[中文指南](docs/guide.zh.md) · [Worked example](examples/1crn) · [Model setup](docs/models.md) · [Output and benchmarking](docs/evaluation.md) · [DesignChord](https://github.com/TigerWindWood/DesignChord)
 
 ## Quick start
 
@@ -30,7 +30,7 @@ prottimbre assess --structure complex.pdb --chain B --fasta construct.fasta -o r
 prottimbre assess --structure structures/ --cache runs/shared.sqlite -o runs/library
 ```
 
-For a working example with experimental coordinates, download [crambin, PDB 1CRN](https://www.rcsb.org/structure/1CRN) and run the first command with that filename. See [coordinate mapping and limitations](docs/evaluation.md). Only use `--plddt` for structures with confidence stored in the B column.
+In the [crambin example](examples/1crn), Ile25 and Cys26 lie in one sequence hotspot. Their exposed side-chain areas differ by 96.61 Å². See [coordinate mapping and limitations](docs/evaluation.md). Only use `--plddt` for structures with confidence stored in the B column.
 
 ## What gets calculated
 

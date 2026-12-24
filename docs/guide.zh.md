@@ -20,6 +20,8 @@ prottimbre assess --fasta examples/proteins.fasta --metadata examples/metadata.t
 
 ## 从结构开始
 
+[1CRN 实测示例](../examples/1crn)中，Ile25 与 Cys26 同处一个序列聚集热点，侧链溶剂可及面积分别为 96.61 和 0.00 Å²。结构提供了暴露程度的差别，实际聚集仍需实验验证。
+
 ```bash
 prottimbre assess --structure model.cif -o runs/one
 prottimbre assess --structure structures/ --cache runs/shared.sqlite -o runs/library
