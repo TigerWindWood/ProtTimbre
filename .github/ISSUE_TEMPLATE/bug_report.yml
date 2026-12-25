@@ -1,0 +1,43 @@
+name: Bug report
+description: Report an error or unexpected result in ProtTimbre.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Issues are public. Remove credentials, private paths and unpublished data before posting.
+        If possible, reproduce the problem with the [1CRN example](https://github.com/TigerWindWood/ProtTimbre/tree/main/examples/1crn) or a small synthetic input.
+  - type: textarea
+    id: behavior
+    attributes:
+      label: Expected and observed behavior
+      description: What did you expect, and what happened instead? For an unexpected result, name the output file and column.
+      placeholder: |
+        I expected ...
+        Instead, ...
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to reproduce
+      description: Include the smallest input that triggers the problem and the exact command or Python snippet.
+      placeholder: |
+        1. Start with ...
+        2. Run ...
+        3. Check ...
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Software environment
+      description: Include your ProtTimbre version or commit, Python version, operating system and installation method.
+      placeholder: "ProtTimbre 0.1.0, Python 3.11, Ubuntu 22.04, pip"
+    validations:
+      required: true
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Relevant output
+      description: Paste a short traceback or the affected rows. For an optional model, include its status from `prottimbre doctor` if available.
+      render: text
