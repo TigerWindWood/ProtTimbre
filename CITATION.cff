@@ -1,0 +1,11 @@
+cff-version: 1.2.0
+type: software
+title: ProtTimbre
+message: >-
+  If you use ProtTimbre in your research, please cite the software and
+  record the version or commit used for your analysis.
+authors:
+  - name: "ProtTimbre contributors"
+version: "0.1.0"
+repository-code: "https://github.com/TigerWindWood/ProtTimbre"
+url: "https://github.com/TigerWindWood/ProtTimbre"
