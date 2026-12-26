@@ -24,11 +24,22 @@ prottimbre assess --fasta examples/proteins.fasta \
 
 Open `runs/demo/properties.tsv`. The four example records contain three distinct sequences. Run the command again to verify cache hits. To analyze your own sequences, replace the example FASTA file and omit `--metadata` if you have no accompanying table.
 
+### Check a run before loading models
+
+Add `--dry-run` to your planned assessment. For example, preview the supplied mixed cohort with all model sections enabled.
+
+```bash
+prottimbre assess --dry-run --fasta examples/proteins.fasta \
+  --metadata examples/metadata.tsv --config examples/models.json -o runs/planned
+```
+
+The preview reports 17/20 eligible predictions and lists why the other three would be skipped. It checks paired sequences and structures, groups duplicate requests and counts batches assuming an empty cache. It leaves output and cache files untouched. Add `--require-all` to return status 3 for an incomplete plan. Use `doctor` separately to check your actual installation.
+
 ### Read the coverage summary
 
 A successful run can produce only a subset of the five predictions. The [1CRN example](examples/1crn) reports **1/5 predictions** and **0/1 rows with all endpoints**. The four disabled endpoints have no values. A measured zero is a valid observation. Sequence descriptors and surface areas are reported separately.
 
-The terminal and `manifest.json` distinguish computed values, cached values, disabled models, failed calculations and the reasons for skipped records. [Coverage definitions](docs/evaluation.md#prediction-coverage) explain the counts.
+The terminal announces each external batch before starting it. The run manifest records elapsed seconds per tool in `stats`. The terminal and `manifest.json` distinguish computed values, cached values, disabled models, failed calculations and the reasons for skipped records. [Coverage definitions](docs/evaluation.md#prediction-coverage) explain the counts.
 
 An existing results directory can be checked offline, including results from version 0.1.0. The command reads the saved tables and manifest without launching a predictor.
 
@@ -84,7 +95,7 @@ Use `--metadata` when protein classes or experimental conditions vary between re
 - `properties.tsv` has one row per input chain. Compare raw scores for proteins of the same class under the same model and assay conditions.
 - `biophysics.tsv` stores predictions and optional experimental observations as separate, traceable records. `manifest.json` reports coverage and cache use.
 - The optional [group comparison](docs/evaluation.md#group-comparisons-and-reporting) (`--pareto`) summarizes trade-offs among purification usability, aggregation propensity and apparent melting point for proteins studied under comparable conditions.
-- `prottimbre benchmark` evaluates a specified endpoint against labels. Report held-out results by protein family and experimental context. The bundled labels only exercise the software.
+- `prottimbre benchmark` evaluates a specified endpoint against labels. Report held-out results by protein family and experimental context. The bundled labels only exercise the software. Set `--lower-is-positive` for binary endpoints where smaller values indicate the positive class.
 
 ## Test the contribution of structure
 

@@ -5,11 +5,12 @@ import sqlite3
 import subprocess
 import sys
 import tempfile
-from collections import defaultdict
+import time
+from collections import Counter, defaultdict
 from pathlib import Path
 
 from .adapters import ADAPTERS, aggregate, descriptors, validate
-from .common import AA, VERSION, canonical, digest
+from .common import AA, ENDPOINTS, TOOLS, VERSION, canonical, digest
 
 
 def eligibility(name, seq, meta):
@@ -59,22 +60,55 @@ def invoke(name, c, batch, out):
         return list(ADAPTERS[name](batch, c, Path(work), out / (name + ".log")))
 
 
-def solve_tool(name, base, records, sequences, db, args):
+def group_requests(name, base, records, sequences):
+    """Group eligible rows by settings and sequence for both preview and execution."""
     pending = defaultdict(dict)
     mapped = defaultdict(list)
-    stats = {"unique_requested": 0, "computed": 0, "cache_hits": 0, "failed": 0, "skipped_rows": 0}
-    status = name + "_status"
+    skipped = Counter()
     for r in records:
         sid = r["seq_sha256"]
         reason = eligibility(name, sequences[sid], r)
         if reason:
-            r[status] = reason
-            stats["skipped_rows"] += 1
+            r[name + "_status"] = reason
+            skipped[reason] += 1
             continue
         c = settings(name, base, r)
         signature = canonical(c)
         mapped[signature, sid].append(r)
         pending[signature][sid] = sequences[sid]
+    return pending, mapped, skipped
+
+
+def preview(config, records, sequences, args):
+    """Describe eligibility and the work required with an empty cache."""
+    print(f"Dry run. Records={len(records)}, unique sequences={len(sequences)}. Cache ignored.")
+    eligible = 0
+    for name in TOOLS:
+        if name not in config:
+            print(f"{name}: disabled")
+            continue
+        pending, _, skipped = group_requests(name, config[name], records, sequences)
+        n = len(records) - sum(skipped.values())
+        eligible += n * sum(tool == name for tool, *_ in ENDPOINTS.values())
+        unique = sum(map(len, pending.values()))
+        batches = sum((len(g) + args.batch_size - 1) // args.batch_size for g in pending.values())
+        reasons = "".join(f", {reason}={count}" for reason, count in sorted(skipped.items()))
+        print(f"{name}: {n}/{len(records)} eligible, requests={unique}, batches={batches}{reasons}")
+    total = len(records) * len(ENDPOINTS)
+    print(f"Eligible endpoints {eligible}/{total}. No models or installation checks were run.")
+    return 3 if args.require_all and eligible != total else 0
+
+
+def solve_tool(name, base, records, sequences, db, args):
+    pending, mapped, skipped = group_requests(name, base, records, sequences)
+    stats = {
+        "unique_requested": 0,
+        "computed": 0,
+        "cache_hits": 0,
+        "failed": 0,
+        "skipped_rows": sum(skipped.values()),
+    }
+    status = name + "_status"
     for signature, group in pending.items():
         c = json.loads(signature)
         identity = digest(canonical([VERSION, name, c]))
@@ -102,6 +136,20 @@ def solve_tool(name, base, records, sequences, db, args):
                 fresh.append(key)
         for start in range(0, len(fresh), args.batch_size):
             batch = {key: group[key] for key in fresh[start : start + args.batch_size]}
+            if args.refresh:
+                # Commit before inference so even a failed refresh cannot revive stale values.
+                with db:
+                    db.executemany(
+                        "DELETE FROM scores WHERE model=? AND seq=?",
+                        [(identity, key) for key in batch],
+                    )
+            if name in ADAPTERS:
+                context = f" ({c['mode']}, {c['growth_c']} degC)" if name == "deepstabp" else ""
+                print(
+                    f"{name}{context}: running requests {start + 1}-{start + len(batch)} "
+                    f"of {len(fresh)} for this condition",
+                    flush=True,
+                )
             try:
                 pairs = invoke(name, c, batch, args.out)
                 if len(pairs) != len(batch) or {k for k, _ in pairs} != set(batch):
@@ -144,7 +192,9 @@ def solve(config, records, sequences, args):
         )
         stats = {}
         for name, c in config.items():
+            started = time.monotonic()
             stats[name] = solve_tool(name, c, records, sequences, db, args)
+            stats[name]["elapsed_seconds"] = round(time.monotonic() - started, 3)
             print(name, stats[name], flush=True)
         return stats
     finally:

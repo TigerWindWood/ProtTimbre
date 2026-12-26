@@ -216,6 +216,29 @@ def stoic(batch, c, tmp, log):
 ADAPTERS = {"netsolp": netsolp, "deepstabp": deepstabp, "stoic": stoic}
 
 
+def check_stoic_candidates(record):
+    candidates = record["top3"].split(",")
+    require(1 <= len(candidates) <= 3, "Invalid candidate count")
+    seen = set()
+    previous = 1.0
+    mass = 0.0
+    for i, item in enumerate(candidates):
+        copies, separator, value = item.partition("x=")
+        require(separator and copies.isdecimal(), "Invalid candidate format")
+        n = int(copies)
+        score = num(value, prob=True)
+        require(n > 0 and n not in seen and score <= previous, "Invalid candidate ranking")
+        if i == 0:
+            # The top3 field is written at seven significant digits.
+            expected = float(format(float(record["top1_score"]), ".7g"))
+            require(n == record["copies"] and score == expected, "Top candidate mismatch")
+        seen.add(n)
+        previous = score
+        mass += score
+    # Include rounding of up to three scores in addition to the adapter tolerance.
+    require(mass <= 1 + 1.2e-6, "Invalid probability sum")
+
+
 def validate(tool, rec):
     require(set(rec) == set(FIELDS[tool]), "Incomplete model output")
     for field, v in rec.items():
@@ -225,4 +248,7 @@ def validate(tool, rec):
             num(v, field in {"solubility", "usability", "top1_score"})
     if tool == "stoic":
         require(type(rec["copies"]) is int and rec["copies"] >= 1, "Invalid stoichiometry")
+        check_stoic_candidates(rec)
+    if tool == "aggrescan":
+        require(type(rec["nHS"]) is int and rec["nHS"] >= 0, "Invalid hotspot count")
     return rec

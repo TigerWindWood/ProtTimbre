@@ -21,7 +21,7 @@ Edit the paths in `config.local.json`. Delete unused predictor sections. No unco
 ### NetSolP
 
 1. Extract the DTU package. Set `server` to the folder containing `predict.py` and `data.py`. Set `models` to the directory containing `ESM12_alphabet.pkl` and the quantized ONNX files.
-2. In an isolated environment, install the upstream `requirements_cpu.txt` or `requirements_gpu.txt` for your platform. Set `python` to that interpreter.
+2. In an isolated environment, install the upstream `requirements_cpu.txt` or `requirements_gpu.txt` for your platform. Set `python` to that interpreter. The alphabet file requires the `esm` module from `fair-esm`.
 3. Select `ESM1b`, `Distilled`, `ESM12` or `Both`. The last option combines two model families. The adapter independently sets `--PREDICTION_TYPE SU` to request the two endpoints in one command. Use the same model for a complete comparison cohort.
 4. Activate the expression scenario with `--host ecoli`. This is the expression host, which can differ from the source organism. A score from U represents usability for purification. It has no yield unit.
 
@@ -41,7 +41,7 @@ python -m pip install 'git+https://github.com/PickyBinders/stoic.git@adb72e0ddcb
 command -v stoic_predict_stoichiometry
 ```
 
-Set `executable` to the resulting absolute path. Set `model` to a local checkpoint directory or the model identifier. Choose `auto`, `cpu` or `cuda` for `device`. The upstream model can fetch additional assets on first use. Cache the dependencies on a compatible machine before transferring them to offline compute nodes. After staging, use `HF_HUB_OFFLINE=1` for Hugging Face libraries.
+Set `executable` to the resulting absolute path. Set `model` to an absolute local checkpoint directory or a Hub model identifier. Local paths support `~` and environment variables. Choose `auto`, `cpu` or `cuda` for `device`. The upstream model can fetch additional assets on first use. Cache the dependencies on a compatible machine before transferring them to offline compute nodes. After staging, use `HF_HUB_OFFLINE=1` for Hugging Face libraries.
 
 For an offline run, check both the Stoic checkpoint and its ESM-2 dependency. Use a locally staged copy of the exact upstream snapshot and check its file hashes.
 
@@ -72,6 +72,8 @@ NetSolP must return unique column names, the original sequence for each identifi
 
 ## Cache identity
 
-Each cache entry uses the normalized sequence digest, ProtTimbre version, predictor name and configured settings. Only DeepSTABp also includes growth temperature and TPP mode. Descriptor charge uses the requested pH. Changes to a job name or group label do not require model inference. A changed model path or version causes a cache miss. When replacing files at the same path, change the model's `version` tag or use `--refresh`. Checkpoint contents are not automatically hashed.
+Each cache entry uses the normalized sequence digest, ProtTimbre version, predictor name and configured settings. Only DeepSTABp also includes growth temperature and TPP mode. Descriptor charge uses the requested pH. Changes to a job name or group label do not require model inference. A changed model path or version causes a cache miss. When replacing weights at the same path, change the model's `version` tag to invalidate all earlier predictions. Checkpoint contents are not automatically hashed.
+
+Use `--refresh` for a targeted rerun. Each batch invalidates its previous entries immediately before inference. A failed or interrupted refresh leaves the attempted entries absent, so a subsequent run retries them. This applies to surface entries as well. Other sequences, conditions and batches that were never attempted retain their entries. Avoid concurrent refreshes of the same keys.
 
 The SQLite file contains sequence digests and model outputs. It is intended for reuse across local runs. Use a separate output directory for concurrent jobs and local storage with reliable file locking. Large batches amortize model startup. Small batches limit the number of inputs to retry after a failed invocation.

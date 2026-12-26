@@ -6,7 +6,8 @@ import json
 from collections import Counter
 from pathlib import Path
 
-from .common import COLUMNS, ENDPOINTS, TOOLS, read_json, require
+from .adapters import validate
+from .common import COLUMNS, FIELDS, TOOLS, read_json, require
 from .coverage import print_coverage, summarize
 from .reports import predicted, validate_measurements
 
@@ -37,6 +38,31 @@ def checked_table(path, checksum):
             yield row
 
 
+def check_tool_fields(row, models):
+    """Check auxiliary columns as well as the five primary predictions."""
+    for tool in TOOLS:
+        status = row[tool + "_status"]
+        require(
+            status and (status != "disabled") == (tool in models),
+            f"Inconsistent {tool} status",
+        )
+        present = status in {"computed", "cached"}
+        for key in FIELDS[tool]:
+            require(key in row, f"Missing column {key}")
+            require((row[key] != "") == present, f"Inconsistent {tool} status and {key} value")
+        if not present:
+            continue
+        record = {key: row[key] for key in FIELDS[tool]}
+        try:
+            if tool == "stoic":
+                record["copies"] = int(record["copies"])
+            elif tool == "aggrescan":
+                record["nHS"] = int(record["nHS"])
+            validate(tool, record)
+        except ValueError as error:
+            raise ValueError(f"{row['job']} chain {row['chain']}: {tool}: {error}") from error
+
+
 def check_results(directory):
     path = directory / "manifest.json"
     require(path.is_file() and not path.is_symlink(), "Missing or unsafe manifest.json")
@@ -63,7 +89,19 @@ def check_results(directory):
         len(ids) == len(rows) and all(all(k) for k in ids), "Missing or duplicate job and chain"
     )
     if "residues.tsv" in files:
-        counts = Counter((r["job"], r["chain"]) for r in table("residues.tsv"))
+        lengths = {(r["job"], r["chain"]): int(r["length"]) for r in rows}
+        counts = Counter()
+        # Reports list observed positions in sequence order, with gaps for missing residues.
+        previous = {}
+        for residue in table("residues.tsv"):
+            tag = residue["job"], residue["chain"]
+            position = int(residue["seq_position"])
+            require(
+                tag in lengths and previous.get(tag, 0) < position <= lengths[tag],
+                "Duplicate, out-of-order or invalid residue position",
+            )
+            previous[tag] = position
+            counts[tag] += 1
         expected = {(r["job"], r["chain"]): int(r["observed_residues"]) for r in rows}
         require(dict(counts) == expected, "Inconsistent residue counts by chain")
 
@@ -72,11 +110,7 @@ def check_results(directory):
 
     expected_predictions = Counter()
     for row in rows:
-        for tool in TOOLS:
-            enabled = tool in manifest["models"]
-            require((row[tool + "_status"] != "disabled") == enabled, f"Inconsistent {tool} status")
-        for _, key, _, _ in ENDPOINTS.values():
-            require(key in row, f"Missing column {key}")
+        check_tool_fields(row, manifest["models"])
         values = {k: v for k, v in row.items() if v != ""}
         for obs in predicted(values, manifest["models"]):
             expected_predictions[evidence_key(obs)] += 1

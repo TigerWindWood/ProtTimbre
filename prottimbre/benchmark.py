@@ -38,6 +38,16 @@ def add_command(sub):
         "--threshold", type=float, help="Prespecified cutoff for binary MCC and accuracy"
     )
     parser.add_argument(
+        "--lower-is-positive",
+        action="store_true",
+        help="For binary tasks, rank lower scores first and call values <= the cutoff positive",
+    )
+    parser.add_argument(
+        "--baseline-lower-is-positive",
+        action="store_true",
+        help="Apply the lower-is-positive convention to the binary baseline",
+    )
+    parser.add_argument(
         "--include-partial-structures",
         action="store_true",
         help="Use available scores from incomplete chains or assemblies for descriptive analysis",
@@ -69,7 +79,7 @@ def indexed(path, key, *, incomplete=None):
     return result
 
 
-def metrics(y, pred, task, threshold=None):
+def metrics(y, pred, task, threshold=None, *, lower_is_positive=False):
     try:
         from scipy.stats import pearsonr, spearmanr
         from sklearn import metrics as sk
@@ -79,6 +89,7 @@ def metrics(y, pred, task, threshold=None):
         ) from error
     require(len(y) == len(pred) and len(y) >= 2, "Need at least two matched observations")
     require(task == "binary" or threshold is None, "--threshold only applies to binary tasks")
+    require(task == "binary" or not lower_is_positive, "Score direction requires a binary task")
     if task == "multiclass":
         require(len(set(y)) >= 2, "Need two or more observed classes")
         return dict(
@@ -90,14 +101,25 @@ def metrics(y, pred, task, threshold=None):
     pred = list(map(num, pred))
     if task == "binary":
         require(set(y) == {0, 1}, "Labels must include both 0 and 1")
+        # Rank and threshold in the same direction, preserving ties at the cutoff.
+        if lower_is_positive:
+            pred = [-v for v in pred]
         m = dict(
             auroc=sk.roc_auc_score(y, pred),
             average_precision=sk.average_precision_score(y, pred),
             positive_fraction=sum(y) / len(y),
         )
         if threshold is not None:
-            calls = [int(v >= num(threshold)) for v in pred]
-            m.update(mcc=sk.matthews_corrcoef(y, calls), accuracy=sk.accuracy_score(y, calls))
+            cutoff = -num(threshold) if lower_is_positive else num(threshold)
+            calls = [int(v >= cutoff) for v in pred]
+            specificity, sensitivity = sk.recall_score(y, calls, labels=[0, 1], average=None)
+            m.update(
+                mcc=sk.matthews_corrcoef(y, calls),
+                accuracy=sk.accuracy_score(y, calls),
+                specificity=specificity,
+                sensitivity=sensitivity,
+                balanced_accuracy=(specificity + sensitivity) / 2,
+            )
         return m
     m = dict(pearson=None, spearman=None)
     if len(set(y)) >= 2 and len(set(pred)) >= 2:
@@ -113,6 +135,18 @@ def benchmark(args):
     require(
         args.out.resolve() not in {args.labels.resolve(), args.predictions.resolve()},
         "Would overwrite input",
+    )
+    require(
+        args.baseline or not args.baseline_lower_is_positive,
+        "--baseline-lower-is-positive requires --baseline",
+    )
+    require(
+        not {args.label, args.score, args.baseline}.intersection({"job", "chain"}),
+        "Matching identifiers cannot serve as labels or scores",
+    )
+    require(
+        args.label not in (args.score, args.baseline) or not args.labels.samefile(args.predictions),
+        "The same column in one file cannot serve as both label and prediction",
     )
     structural = args.score in STRUCTURE_SCORES or args.baseline in STRUCTURE_SCORES
     incomplete = set() if structural else None
@@ -142,7 +176,13 @@ def benchmark(args):
         else:
             used.append(tag)
     truth = [labels[tag] for tag in used]
-    raw = metrics(truth, [predictions[tag] for tag in used], args.task, args.threshold)
+    raw = metrics(
+        truth,
+        [predictions[tag] for tag in used],
+        args.task,
+        args.threshold,
+        lower_is_positive=args.lower_is_positive,
+    )
     info = dict(
         task=args.task,
         score=args.score,
@@ -153,13 +193,23 @@ def benchmark(args):
         threshold=args.threshold,
         metrics={k: float(v) if v is not None else None for k, v in raw.items()},
     )
+    if args.task == "binary":
+        info["lower_is_positive"] = args.lower_is_positive
     if structural:
         info["include_partial_structures"] = args.include_partial_structures
         info["n_incomplete_structures_used"] = len(incomplete.intersection(used))
     if reference is not None:
-        ref = metrics(truth, [reference[tag] for tag in used], args.task, args.baseline_threshold)
+        ref = metrics(
+            truth,
+            [reference[tag] for tag in used],
+            args.task,
+            args.baseline_threshold,
+            lower_is_positive=args.baseline_lower_is_positive,
+        )
         info["baseline"] = args.baseline
         info["baseline_threshold"] = args.baseline_threshold
+        if args.task == "binary":
+            info["baseline_lower_is_positive"] = args.baseline_lower_is_positive
         info["baseline_metrics"] = {k: float(v) if v is not None else None for k, v in ref.items()}
         info["score_minus_baseline"] = {
             k: float(v - ref[k])
