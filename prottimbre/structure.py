@@ -351,21 +351,27 @@ def read_chains(path, args, db):
     return chains, dict(structure_sha256=filehash, assembly_status=assembly_status), bool(old)
 
 
-def collect_structures(args, expected):
+def matched_structures(path, expected):
     """A structure-only run gets identifiers from filenames. Matched inputs use sequence identity."""
-    paths = coord_paths(args.structure)
+    paths = coord_paths(path)
     targets = {job: seq for job, _, seq in expected}
     jobs = {}
     if targets:
         for job in targets:
             choices = [paths[k] for k in (job, job + "_model") if k in paths]
-            if not choices and len(paths) == len(targets) == 1 and args.structure.is_file():
+            if not choices and len(paths) == len(targets) == 1 and path.is_file():
                 choices = list(paths.values())
             require(len(choices) == 1, f"{job}: need one structure with matching filename")
             jobs[job] = choices[0]
         require(len(set(jobs.values())) == len(jobs), "One structure matched multiple jobs")
     else:
         jobs = paths
+    return jobs, targets
+
+
+def collect_structures(args, expected):
+    """Collect structure annotations for the detailed report."""
+    jobs, targets = matched_structures(args.structure, expected)
     items = []
     by_chain = {}
     per_residue = []

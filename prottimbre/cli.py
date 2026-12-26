@@ -95,9 +95,15 @@ def assess(args):
 
 
 def sequence_options(a, *, table=False):
+    a.add_argument("--fasta", type=Path, help="Each FASTA record is an independent protein")
     a.add_argument(
-        "--fasta", type=Path, required=table, help="Each FASTA record is an independent protein"
+        "--structure",
+        "--structures",
+        type=Path,
+        help="PDB/mmCIF file or directory. Extract sequences or check them against --fasta",
     )
+    a.add_argument("--chain", help="Select an author chain ID present in all input structures")
+    a.add_argument("--plddt", action="store_true", help="Interpret CA B values as predicted pLDDT")
     a.add_argument(
         "-o",
         "--out",
@@ -145,13 +151,6 @@ def build_parser():
     sub = p.add_subparsers(required=True)
     a = sub.add_parser("assess", help="Analyze protein sequences and structures")
     a.add_argument(
-        "--structure",
-        "--structures",
-        type=Path,
-        help="PDB/mmCIF file or directory, optionally checked against FASTA",
-    )
-    a.add_argument("--plddt", action="store_true", help="Interpret CA B values as predicted pLDDT")
-    a.add_argument(
         "--sasa-points", type=int, default=100, help="Shrake-Rupley sampling points per atom"
     )
     a.add_argument(
@@ -160,7 +159,6 @@ def build_parser():
         default="Na4vSS",
         help="Lower-is-better axis in the Pareto comparison",
     )
-    a.add_argument("--chain", help="Select an author chain ID present in all input structures")
     a.add_argument("--target-copies", type=int, help="Reference homomer copy number for comparison")
     a.add_argument("--group", help="Label only a comparable set of proteins")
     a.add_argument(
@@ -178,14 +176,14 @@ def build_parser():
     from .table import run_table
     from .verify import add_command as add_verify
 
-    t = sub.add_parser("table", help="Compare FASTA records in one compact TSV file")
+    t = sub.add_parser("table", help="Compare sequences or structures in one compact TSV file")
     sequence_options(t, table=True)
     t.add_argument(
         "--solubility-config",
         type=Path,
         help="JSON selecting additional solubility columns independently of --only",
     )
-    t.set_defaults(func=run_table, structure=None, chain=None, target_copies=None, group=None)
+    t.set_defaults(func=run_table, target_copies=None, group=None)
     add_doctor(sub)
     add_verify(sub)
 
