@@ -365,7 +365,8 @@ def collect_structures(args, expected):
                 if targets:
                     require(
                         seq == targets[job],
-                        f"{job} chain {name}: sequence mismatch, check construct, missing residues and chain ID",
+                        f"{job} chain {name}: sequence mismatch, "
+                        "check the reference sequence, missing residues and chain ID",
                     )
                     if summary["sequence_source"] == "coordinate_break":
                         summary["sequence_source"] = "verified_input"

@@ -1,6 +1,10 @@
 # ProtTimbre
 
-**Assess protein properties from structures, sequences or both.** Use ProtTimbre on natural sequences, designed proteins or variant libraries. Each input keeps its own identifier, experimental context and per-model status. The same sequence can be evaluated once and mapped back to many designs.
+**ProtTimbre is a general-purpose toolkit for studying the physicochemical properties of proteins.**
+
+Analyze a single protein or compare proteins across families and classes using amino acid sequences, 3D structures or both. From a sequence, ProtTimbre calculates properties such as molecular mass, isoelectric point, charge and hydropathy. From a structure, it reports each residue’s solvent-accessible surface area and the area buried by neighboring protein chains.
+
+Each record retains its identifier, experimental context and the status of each calculation. When a sequence appears more than once under the same conditions, ProtTimbre reuses the sequence-based calculations.
 
 [Worked example](examples/1crn) · [Model setup](docs/models.md) · [Output and benchmarking](docs/evaluation.md)
 
@@ -18,7 +22,7 @@ prottimbre assess --fasta examples/proteins.fasta \
   --metadata examples/metadata.tsv -o runs/demo
 ```
 
-Open `runs/demo/properties.tsv`. The four artificial records contain three distinct sequences. Run the command again to verify cache hits. Replace the example FASTA with your own sequences and omit `--metadata` to start a new screen.
+Open `runs/demo/properties.tsv`. The four example records contain three distinct sequences. Run the command again to verify cache hits. To analyze your own sequences, replace the example FASTA file and omit `--metadata` if you have no accompanying table.
 
 ### Read the coverage summary
 
@@ -34,12 +38,12 @@ prottimbre verify runs/demo
 
 ## Start from a structure
 
-For a folded protein, give ProtTimbre a PDB or mmCIF file. It extracts the sequence, locates aggregation hotspots and reports how much of each hotspot is exposed on the isolated chain and in the supplied assembly. Include the actual construct FASTA for a strict sequence check.
+For a folded protein, give ProtTimbre a PDB or mmCIF file. It extracts the sequence, locates aggregation hotspots and reports how much of each hotspot is exposed on the isolated chain and in the supplied assembly. Supply a reference FASTA file to check that the sequence matches the structure.
 
 ```bash
 prottimbre assess --structure model.cif -o runs/model
-prottimbre assess --structure complex.pdb --chain B --fasta construct.fasta -o runs/paired
-prottimbre assess --structure structures/ --cache runs/shared.sqlite -o runs/library
+prottimbre assess --structure complex.pdb --chain B --fasta reference.fasta -o runs/paired
+prottimbre assess --structure structures/ --cache runs/shared.sqlite -o runs/structures
 ```
 
 In the [crambin example](examples/1crn), Ile25 and Cys26 lie in one sequence hotspot. Their exposed side-chain areas differ by 96.61 Å². See [coordinate mapping and limitations](docs/evaluation.md). Only use `--plddt` for structures with confidence stored in the B column.
@@ -60,24 +64,23 @@ The basic installation calculates the first two rows and surface exposure when c
 
 ### Evaluate all five endpoints
 
-Copy `examples/models.json` to `config.local.json` and point it to trusted local installations. This example describes soluble constructs evaluated for *E. coli* expression and a source organism growing at 37 °C. Choose the appropriate source temperature and assay for your data.
+Copy `examples/models.json` to `config.local.json` and point it to trusted local installations. This example assumes soluble proteins expressed in *E. coli* and a source organism that grows at 37 °C. Choose the appropriate source temperature and assay for your data.
 
 ```bash
 prottimbre doctor --config config.local.json
-prottimbre assess --fasta candidates.fasta --config config.local.json \
+prottimbre assess --fasta proteins.fasta --config config.local.json \
   --protein-class soluble --host ecoli --growth-c 37 --mode Lysate \
-  --target-copies 1 --group series_A --pareto --require-all \
-  --cache runs/shared.sqlite -o runs/series_A
+  --require-all --cache runs/shared.sqlite -o runs/proteins
 ```
 
-Use `--metadata` for mixed libraries. Membrane segments can raise sequence aggregation scores. The default workflow keeps membrane proteins in the table and excludes annotated membrane, disordered and peptide records from NetSolP. The protein class comes from your annotation.
+Use `--metadata` when protein classes or experimental conditions vary between records. Membrane segments can raise sequence aggregation scores. The default workflow keeps membrane proteins in the table and excludes annotated membrane, disordered and peptide records from NetSolP. The protein class comes from your annotation.
 
 ### Interpret results
 
 - `residues.tsv` maps sequence hotspots onto observed coordinates.
-- `properties.tsv` has one row per input chain. Compare raw scores only within a relevant model, assay and construct class.
+- `properties.tsv` has one row per input chain. Compare raw scores for proteins of the same class under the same model and assay conditions.
 - `biophysics.tsv` stores predictions and optional experimental observations as separate, traceable records. `manifest.json` reports coverage and cache use.
-- `--pareto` identifies trade-offs between higher usability, lower aggregation propensity and higher apparent melting point for a declared, comparable cohort. Solubility remains visible without receiving a second vote. A predicted state mismatch is flagged for review.
+- The optional [group comparison](docs/evaluation.md#group-comparisons-and-reporting) (`--pareto`) summarizes trade-offs among purification usability, aggregation propensity and apparent melting point for proteins studied under comparable conditions.
 - `prottimbre benchmark` evaluates a specified endpoint against labels. Report held-out results by protein family and experimental context. The bundled labels only exercise the software.
 
 ## Test the contribution of structure
@@ -85,7 +88,7 @@ Use `--metadata` for mixed libraries. Membrane segments can raise sequence aggre
 Use an independent aggregation assay to compare the sequence score with the fraction of accessible surface contributed by hotspot side chains. Both scoring methods are evaluated on the same matched records. This is an empirical check, not a claim of higher accuracy.
 
 ```bash
-prottimbre benchmark --predictions runs/library/properties.tsv \
+prottimbre benchmark --predictions runs/structures/properties.tsv \
   --labels aggregation.tsv --task binary --score hotspot_sc_fraction \
   --baseline Na4vSS -o runs/comparison.json
 ```

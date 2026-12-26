@@ -119,7 +119,7 @@ def front(points):
 
 
 def compare(records, axis="Na4vSS"):
-    """Screen a declared cohort. Do not double count NetSolP S and U."""
+    """Compare proteins within each group. Do not double count NetSolP S and U."""
     pools = defaultdict(list)
     for row in records:
         state = row.get("copies")

@@ -94,11 +94,11 @@ def assess(args):
 def build_parser():
     p = argparse.ArgumentParser(
         prog="prottimbre",
-        description="Assess protein sequences and benchmark property predictions.",
+        description="Study the physicochemical properties of proteins from sequences and structures.",
     )
     p.add_argument("--version", action="version", version="%(prog)s " + __version__)
     sub = p.add_subparsers(required=True)
-    a = sub.add_parser("assess", help="Calculate sequence properties and run configured models")
+    a = sub.add_parser("assess", help="Analyze protein sequences and structures")
     a.add_argument(
         "--structure",
         "--structures",
@@ -127,7 +127,7 @@ def build_parser():
     )
     a.add_argument("--growth-c", type=int, help="Source organism growth temperature (degrees C)")
     a.add_argument("--mode", choices=["Cell", "Lysate"], help="TPP reference context")
-    a.add_argument("--target-copies", type=int, help="Desired copy number of isolated protein")
+    a.add_argument("--target-copies", type=int, help="Reference homomer copy number for comparison")
     a.add_argument("--group", help="Label only a comparable set of proteins")
     a.add_argument("--metadata", type=Path, help="TSV overrides by job and chain")
     a.add_argument(
@@ -136,7 +136,7 @@ def build_parser():
     a.add_argument(
         "--pareto",
         action="store_true",
-        help="Identify nondominated soluble E. coli candidates per group",
+        help="Report the Pareto front per group of soluble proteins expressed in E. coli",
     )
     a.add_argument("--cache", type=Path, help="Reuse this SQLite file across runs")
     a.add_argument("--refresh", action="store_true", help="Recalculate cached predictions")

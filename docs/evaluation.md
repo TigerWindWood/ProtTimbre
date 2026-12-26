@@ -28,19 +28,19 @@ When available, the parser maps observed residues to the declared SEQRES or enti
 | `hotspot_sc_fraction` | Hotspot side-chain area in the assembly divided by the chain's total solvent-accessible area in that assembly |
 | `solubility`, `usability` | NetSolP S and U scores. Neither estimates an absolute concentration or a yield. |
 | `Tm_C` | Predicted apparent melting point in the specified thermal proteome profiling context |
-| `copies`, `top1_score`, `top3` | Stoic's leading copy number, its model score and up to three ranked candidates for the isolated sequence |
+| `copies`, `top1_score`, `top3` | Stoic's predicted copy number, its model score and up to three ranked oligomeric states for the isolated sequence |
 
 ProtTimbre uses the Biopython Shrake–Rupley calculation with a 1.4 Å probe and 100 points per atom by default. Increase `--sasa-points` for a convergence check. Protein surfaces are cached by decompressed file digest and settings. The cache contains sequence and structure-derived data and belongs in local storage. The sequence score uses protpy 1.6.0 with its length-dependent window option and its terminal treatment. `residues.tsv` maps runs of five or more consecutive above-threshold residues without proline onto observed coordinates.
 
 **Surface evidence is descriptive.** The exposed hotspot fraction combines a sequence profile with geometry. It is neither the Aggrescan3D algorithm nor a calibrated aggregation probability. A small exposed area may reflect burial in the supplied structure, missing side chains or an uncertain conformation. In membrane proteins, a hydrophobic surface can be membrane-facing. Stoichiometry specified in the coordinates does not establish the solution state.
 
-## Selection and reporting
+## Group comparisons and reporting
 
-One `properties.tsv` row represents one job and chain. `--metadata` can override `protein_class`, `host`, `growth_c`, `mode`, `target_copies` and `group`. Blank metadata cells inherit command-line defaults. A group should represent comparable constructs measured under a common protocol. Use separate runs for different reference scenarios when necessary.
+One `properties.tsv` row represents one job and chain. `--metadata` can override `protein_class`, `host`, `growth_c`, `mode`, `target_copies` and `group`. Blank metadata cells inherit command-line defaults. Group proteins of the same class studied under a common protocol. Use separate runs for different reference scenarios when necessary.
 
-`--pareto` requires an explicit group, `protein_class=soluble`, `host=ecoli`, desired homomer copy number and complete objective values. The comparison uses higher U, higher Tm and lower Na4vSS. To compare the joint geometry-based feature instead, specify `--aggregation-axis hotspot_sc_fraction`. This requires a structure and excludes partial models. Use consistent assembly contexts and compare similarly complete structures. These two comparisons answer different questions.
+The optional `--pareto` comparison requires a group (`--group`), `protein_class=soluble`, `host=ecoli`, a reference homomer copy number (`--target-copies`) and complete values for the comparison. If a predicted copy number differs from the reference, ProtTimbre flags the record for review. The comparison uses higher U, higher Tm and lower Na4vSS. To compare the joint geometry-based feature instead, specify `--aggregation-axis hotspot_sc_fraction`. This requires a structure and excludes partial models. Use consistent assembly contexts and compare similarly complete structures. These two comparisons answer different questions.
 
-`front` means no other eligible candidate in that group does at least as well on all objectives and strictly better on one. `dominated` describes a candidate with such a comparator. `review_state`, `review_structure`, `incomplete`, `no_comparator` and `out_of_scope` explain why a row did not participate. None of these statuses establishes experimental success.
+A protein is on the Pareto front (`front`) if no other eligible protein in its group matches or exceeds its performance on all three measures while doing strictly better on at least one. Otherwise, the protein is marked `dominated`. `review_state`, `review_structure`, `incomplete`, `no_comparator` and `out_of_scope` explain why a row did not participate. These labels describe comparisons of predicted properties. Experimental measurements are recorded separately.
 
 `biophysics.tsv` contains one row per successful primary endpoint, plus records from `--measurements`. Provide a UTF-8 tab-delimited file with this header.
 
@@ -48,7 +48,7 @@ One `properties.tsv` row represents one job and chain. `--metadata` can override
 job	property	evidence	value	unit	context	source	replicate
 ```
 
-Use the existing job ID, a property from `solubility`, `soluble_expression`, `aggregation`, `thermal_stability` or `oligomeric_state`, and `measured` for evidence. For multiple chains identify the construct or chain in the context. Provide a finite number and unit, or a text label with `category`. Keep measurements and computed outputs in separate files. The supplied structural descriptors stay in the wide and residue tables. They do not count as extra predictions of the five primary properties.
+Use the existing job ID, a property from `solubility`, `soluble_expression`, `aggregation`, `thermal_stability` or `oligomeric_state`, and `measured` for evidence. For multiple chains identify the protein or chain in the context. Provide a finite number and unit, or a text label with `category`. Keep measurements and computed outputs in separate files. The supplied structural descriptors stay in the wide and residue tables. They do not count as extra predictions of the five primary properties.
 
 `manifest.json` reports counts and checksums for the current result files. Use a dedicated output directory for each distinct analysis. Exit code 0 indicates successful execution of eligible tools, 1 is invalid input or a setup error, 2 flags failed batches, and 3 indicates unmet `--require-all` coverage. Review the status columns even on a successful run.
 
@@ -74,7 +74,7 @@ For purified samples, keep the batch identifier, assay, measurement conditions, 
 
 ## Does structure help?
 
-Collect independent experimental outcomes. Keep each family, parental backbone and its mutants in the same split. Freeze any thresholds or fitted model on training and validation data. Compare scores on the same held-out records and preserve the assay context. A difference on a small set is uncertain. Consider resampling entire families to estimate uncertainty.
+Collect independent experimental outcomes. Keep all sequences from the same protein family in the same data split. Freeze any thresholds or fitted model on training and validation data. Compare scores on the same held-out records and preserve the assay context. A difference on a small set is uncertain. Consider resampling entire families to estimate uncertainty.
 
 ```bash
 prottimbre benchmark --predictions runs/structures/properties.tsv \

@@ -127,7 +127,7 @@ def stoic(batch, c, tmp, log):
     folder = tmp / "in"
     folder.mkdir()
     target = tmp / "out"
-    # Stoic treats each FASTA as a complex. Never send a multi-candidate FASTA here.
+    # Stoic treats each FASTA as a complex. Use one FASTA record per file.
     for key, sequence in batch.items():
         (folder / f"{key}.fa").write_text(f">{key}\n{sequence}\n")
     command = [
@@ -155,7 +155,7 @@ def stoic(batch, c, tmp, log):
             n = num(entry[sequence])
             require(n >= 1 and n.is_integer(), "Invalid copy number")
             options.append((int(n), num(entry["probability"], True)))
-        require(len(set(n for n, p in options)) == len(options), "Duplicate candidate state")
+        require(len(set(n for n, p in options)) == len(options), "Duplicate oligomeric state")
         yield (
             key,
             {

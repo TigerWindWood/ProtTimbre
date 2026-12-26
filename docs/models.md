@@ -30,7 +30,7 @@ Edit the paths in `config.local.json`. Delete unused predictor sections. No unco
 1. Set `api_dir` to `src/Api` in the specified checkout. Check that the Lightning checkpoint under `trained_model` is present.
 2. Use the upstream [requirements](https://github.com/CSBiology/deepStabP/blob/87acc74a2d88745fcbedf75335922e2a02b68de1/src/Api/requirements.txt) in a separate environment. The upstream API targets Python 3.9 and older PyTorch and Lightning versions. Set `python` to the environment's interpreter. Only the Python portion is required.
 3. The API loads [ProtT5-XL-UniRef50](https://huggingface.co/Rostlab/prot_t5_xl_uniref50) by identifier. Stage the model and tokenizer in the cache for offline execution. The referenced implementation embeds on CPU and can be slow. The adapter spaces residues before tokenization, following the upstream FASTA reader.
-4. Set `--growth-c` in degrees Celsius for the source organism and `--mode Cell` or `--mode Lysate` for the TPP scenario. Leave them unset if unknown. For an artificial sequence a defined reference scenario can be compared within a series if explicitly acknowledged. TPP apparent melting points can differ from purified-protein measurements. Small differences between point mutants need independent validation.
+4. Set `--growth-c` in degrees Celsius for the source organism and `--mode Cell` or `--mode Lysate` for the TPP scenario. Leave them unset if unknown. If you use a common reference condition for comparison, document that assumption. TPP apparent melting points can differ from purified-protein measurements. Small predicted differences between closely related proteins need independent validation.
 
 ### Stoic
 
@@ -43,7 +43,7 @@ command -v stoic_predict_stoichiometry
 
 Set `executable` to the resulting absolute path. Set `model` to a local checkpoint directory or the model identifier. Choose `auto`, `cpu` or `cuda` for `device`. The upstream model can fetch additional assets on first use. Cache the dependencies on a compatible machine before transferring them to offline compute nodes. After staging, use `HF_HUB_OFFLINE=1` for Hugging Face libraries.
 
-The adapter creates one FASTA file per distinct sequence, uses full-length inference with a cap of 1,024 tokens and reads the top three candidates. Supplying an entire sequence library as one Stoic complex would change the question. Both NetSolP and this Stoic configuration skip sequences above 1,022 residues to avoid partial-sequence scores. This is an adapter limit.
+The adapter creates one FASTA file per distinct sequence, uses full-length inference with a cap of 1,024 tokens and reads the three highest-ranked oligomeric states. Stoic would interpret multiple sequences in one input file as a single complex. Both NetSolP and this Stoic configuration skip sequences above 1,022 residues to avoid partial-sequence scores. This is an adapter limit.
 
 ## Verify each setup
 
