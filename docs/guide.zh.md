@@ -1,6 +1,6 @@
 # ProtTimbre 中文使用指南
 
-[首页](../README.md) · [模型配置](models.md) · [指标定义和验证](evaluation.md)
+[首页](../README.md) · [模型配置](models.md) · [指标定义和验证](evaluation.md) · [反馈与贡献](../CONTRIBUTING.md#中文)
 
 有可靠结构时，可以直接输入 PDB 或 mmCIF。程序从结构中提取蛋白序列，计算序列性质，再把预测的聚集热点映射到三维结构。如果已有实际表达构建的 FASTA，建议同时提供，以核对标签、截短、缺失区段和链编号。大规模候选库也可以先用 FASTA 初筛。
 
