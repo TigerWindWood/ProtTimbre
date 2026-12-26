@@ -51,7 +51,15 @@ A3V = dict(
         ),
     )
 )
-CHAIN_FIELDS = "structure_sha256 sequence_source structure_status structure_models protein_chains observed_residues coordinate_coverage incomplete_residues mean_CA_pLDDT sasa_isolated_A2 sasa_assembly_A2 buried_by_partners_A2 hydrophobic_sc_isolated_A2 hydrophobic_sc_assembly_A2 hotspot_sc_isolated_A2 hotspot_sc_assembly_A2 hotspot_sc_fraction".split()
+STRUCTURE_SCORES = (
+    "mean_CA_pLDDT sasa_isolated_A2 sasa_assembly_A2 buried_by_partners_A2 "
+    "hydrophobic_sc_isolated_A2 hydrophobic_sc_assembly_A2 hotspot_sc_isolated_A2 "
+    "hotspot_sc_assembly_A2 hotspot_sc_fraction"
+).split()
+CHAIN_FIELDS = (
+    "structure_sha256 sequence_source structure_status assembly_status structure_models "
+    "protein_chains observed_residues coordinate_coverage incomplete_residues"
+).split() + STRUCTURE_SCORES
 RESIDUE_FIELDS = "job chain seq_position residue auth_residue hotspot CA_pLDDT sasa_isolated_A2 sasa_assembly_A2 sc_isolated_A2 sc_assembly_A2 buried_by_partners_A2".split()
 
 
@@ -352,6 +360,13 @@ def collect_structures(args, expected):
                     db.execute(
                         "INSERT OR REPLACE INTO surfaces VALUES(?,?)", (cachekey, canonical(chains))
                     )
+            # Partner atoms affect exposure even when --chain hides their rows.
+            # Derive the status from all cached summaries before selecting chains.
+            statuses = {summary["structure_status"] for _, summary, _ in chains.values()}
+            if "insufficient_atoms" in statuses:
+                assembly_status = "insufficient_atoms"
+            else:
+                assembly_status = "ok" if statuses == {"ok"} else "partial"
             selected = [args.chain] if args.chain else list(chains)
             if targets:
                 require(
@@ -371,7 +386,9 @@ def collect_structures(args, expected):
                     if summary["sequence_source"] == "coordinate_break":
                         summary["sequence_source"] = "verified_input"
                 items.append((job, name, seq))
-                by_chain[job, name] = dict(summary, structure_sha256=filehash)
+                by_chain[job, name] = dict(
+                    summary, structure_sha256=filehash, assembly_status=assembly_status
+                )
                 per_residue.extend(dict(job=job, chain=name, **r) for r in rows)
     finally:
         db.close()

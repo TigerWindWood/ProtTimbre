@@ -134,7 +134,9 @@ def compare(records, axis="Na4vSS"):
             or not target
         ):
             row["pareto"] = "out_of_scope"
-        elif axis != "Na4vSS" and row.get("structure_status") != "ok":
+        elif axis != "Na4vSS" and (
+            row.get("structure_status") != "ok" or row.get("assembly_status", "ok") != "ok"
+        ):
             row["pareto"] = "review_structure"
         elif not all(k in row for k in ("copies", "usability", axis, "Tm_C")):
             row["pareto"] = "incomplete"
@@ -181,7 +183,9 @@ def report(records, stats, config, args, measured, residues, structure_stats):
         "structure": structure_stats or None,
         "aggregation_axis": args.aggregation_axis if args.pareto else None,
         "version": VERSION,
-        "input_type": "fasta" if args.fasta else "structure",
+        "input_type": "paired"
+        if args.fasta and args.structure
+        else ("fasta" if args.fasta else "structure"),
         "rows": len(records),
         "unique_sequences": len({r["seq_sha256"] for r in records}),
         "models": {n: public_settings(c) for n, c in config.items()},

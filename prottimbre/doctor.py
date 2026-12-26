@@ -1,17 +1,27 @@
-"""Report missing dependencies without launching a predictor or downloading data."""
+"""Check installations and optionally run a fresh end-to-end test."""
 
 import importlib.metadata
 import os
 import subprocess
 from pathlib import Path
 
-from .common import TOOLS
+from .common import ENDPOINTS, TOOLS, require
 from .inputs import configure
+from .verify import check_results
 
 
 def add_command(sub):
     p = sub.add_parser("doctor", help="Check installed packages, paths and local model files")
     p.add_argument("--config", type=Path)
+    p.add_argument(
+        "--smoke-test",
+        type=Path,
+        metavar="DIR",
+        help="Run configured tools on two artificial sequences in a new or empty directory",
+    )
+    p.add_argument(
+        "--require-all", action="store_true", help="Require all five prediction endpoints"
+    )
     p.set_defaults(func=doctor, only=None, ph=7.0)
 
 
@@ -83,6 +93,54 @@ def check(name, c):
             yield f"absent or empty file {f.name}"
 
 
+def smoke_test(args, config):
+    """Use normal assessment and verification paths without reusing cached predictions."""
+    from .cli import main
+
+    destination = args.smoke_test.resolve()
+    destination.mkdir(parents=True, exist_ok=True)
+    require(not any(destination.iterdir()), "Use a new or empty directory for --smoke-test")
+    fasta = destination / "artificial.fasta"
+    with fasta.open("x", encoding="ascii") as fp:
+        fp.write(
+            ">probe_a\nACDEFGHIKLMNPQRSTVWYACDEFGHIKLMNPQRSTVWY\n"
+            ">probe_b\nQKADSESYNVTTGRPALYEDEQKSQGNSDPTYAGLKEEAS\n"
+        )
+    # Fixed metadata exercises both conditional adapters.
+    command = [
+        "assess",
+        "--refresh",
+        "--fasta",
+        str(fasta),
+        "-o",
+        str(destination),
+        "--host",
+        "ecoli",
+        "--protein-class",
+        "soluble",
+        "--growth-c",
+        "37",
+        "--mode",
+        "Lysate",
+    ]
+    if args.config:
+        command += ["--config", str(args.config)]
+    if args.require_all:
+        command.append("--require-all")
+    print("Running configured predictors on two artificial sequences.", flush=True)
+    status = main(command)
+    if status:
+        return status
+    coverage = check_results(destination)["coverage"]
+    require(coverage["rows"] == 2, "Smoke test did not preserve both records")
+    for prop, (name, *_) in ENDPOINTS.items():
+        if name in config and coverage["by_property"][prop]["statuses"] != {"computed": 2}:
+            print(f"Smoke test incomplete for {prop}. Inspect {destination / 'properties.tsv'}")
+            return 2
+    print("Smoke test passed. Fresh predictions and saved evidence agree.")
+    return 0
+
+
 def doctor(args):
     config = configure(args)
     ok = True
@@ -97,7 +155,14 @@ def doctor(args):
         if problems:
             ok = False
         print(name, " | ".join(problems) if problems else "OK")
+    if not ok:
+        return 2
+    if args.require_all and set(TOOLS) != set(config):
+        print("Incomplete configuration. All five endpoints are required.")
+        return 3
+    if args.smoke_test:
+        return smoke_test(args, config)
     print(
         "Static checks only. Hub caches, accelerator support and inference still require a smoke test."
     )
-    return 0 if ok else 2
+    return 0
