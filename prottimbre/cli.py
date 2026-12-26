@@ -94,6 +94,48 @@ def assess(args):
     return 0
 
 
+def sequence_options(a, *, table=False):
+    a.add_argument(
+        "--fasta", type=Path, required=table, help="Each FASTA record is an independent protein"
+    )
+    a.add_argument(
+        "-o",
+        "--out",
+        type=Path,
+        required=True,
+        help="New TSV file" if table else "Report directory",
+    )
+    a.add_argument("--config", type=Path, help="JSON with local model locations")
+    a.add_argument("--only", nargs="+", choices=TOOLS, help="Run a subset of configured tools")
+    a.add_argument("--ph", type=float, default=7.0, help="Charge calculation only (default 7)")
+    a.add_argument("--protein-class", choices=CLASSES, default="unspecified")
+    a.add_argument(
+        "--host", default="unspecified", help="Use ecoli to enable configured NetSolP predictions"
+    )
+    a.add_argument("--growth-c", type=int, help="Source organism growth temperature (degrees C)")
+    a.add_argument(
+        "--mode",
+        choices=["Cell", "Lysate", "Both"] if table else ["Cell", "Lysate"],
+        help="TPP reference context",
+    )
+    a.add_argument("--metadata", type=Path, help="TSV overrides by job and chain")
+    a.add_argument("--cache", type=Path, help="Reuse this SQLite file across runs")
+    a.add_argument("--refresh", action="store_true", help="Recalculate cached predictions")
+    a.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Validate inputs and estimate eligibility and batches without inference or writes",
+    )
+    a.add_argument(
+        "--batch-size", type=int, default=512, help="Distinct inputs per model invocation"
+    )
+    a.add_argument(
+        "--require-all",
+        action="store_true",
+        help="Return status 3 on incomplete five-property coverage",
+    )
+
+
 def build_parser():
     p = argparse.ArgumentParser(
         prog="prottimbre",
@@ -118,21 +160,9 @@ def build_parser():
         default="Na4vSS",
         help="Lower-is-better axis in the Pareto comparison",
     )
-    a.add_argument("--fasta", type=Path, help="Each FASTA record is an independent protein")
-    a.add_argument("-o", "--out", type=Path, required=True)
     a.add_argument("--chain", help="Select an author chain ID present in all input structures")
-    a.add_argument("--config", type=Path, help="JSON with local model locations")
-    a.add_argument("--only", nargs="+", choices=TOOLS, help="Run a subset of configured tools")
-    a.add_argument("--ph", type=float, default=7.0, help="Charge calculation only (default 7)")
-    a.add_argument("--protein-class", choices=CLASSES, default="unspecified")
-    a.add_argument(
-        "--host", default="unspecified", help="Use ecoli to enable configured NetSolP predictions"
-    )
-    a.add_argument("--growth-c", type=int, help="Source organism growth temperature (degrees C)")
-    a.add_argument("--mode", choices=["Cell", "Lysate"], help="TPP reference context")
     a.add_argument("--target-copies", type=int, help="Reference homomer copy number for comparison")
     a.add_argument("--group", help="Label only a comparable set of proteins")
-    a.add_argument("--metadata", type=Path, help="TSV overrides by job and chain")
     a.add_argument(
         "--measurements", type=Path, help="Append existing experimental records to the long table"
     )
@@ -141,26 +171,16 @@ def build_parser():
         action="store_true",
         help="Report the Pareto front per group of soluble proteins expressed in E. coli",
     )
-    a.add_argument("--cache", type=Path, help="Reuse this SQLite file across runs")
-    a.add_argument("--refresh", action="store_true", help="Recalculate cached predictions")
-    a.add_argument(
-        "--dry-run",
-        action="store_true",
-        help="Validate inputs and estimate eligibility and batches without inference or writes",
-    )
-    a.add_argument(
-        "--batch-size", type=int, default=512, help="Distinct inputs per model invocation"
-    )
-    a.add_argument(
-        "--require-all",
-        action="store_true",
-        help="Return status 3 on incomplete five-property coverage",
-    )
+    sequence_options(a)
     a.set_defaults(func=assess)
     from .benchmark import add_command
     from .doctor import add_command as add_doctor
+    from .table import run_table
     from .verify import add_command as add_verify
 
+    t = sub.add_parser("table", help="Compare FASTA records in one compact TSV file")
+    sequence_options(t, table=True)
+    t.set_defaults(func=run_table, structure=None, chain=None, target_copies=None, group=None)
     add_doctor(sub)
     add_verify(sub)
 

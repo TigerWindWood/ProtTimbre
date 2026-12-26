@@ -100,7 +100,10 @@ def configure(args):
         for field in set(c) & {"python", "executable", "server", "models", "api_dir"}:
             # Do not resolve python symlinks; venv paths must stay intact.
             val = os.path.expanduser(os.path.expandvars(c[field]))
-            require(os.path.isabs(val), f"{name}.{field} must be an absolute path")
+            if val.startswith(("./", "../")):
+                val = os.path.join(os.path.dirname(os.path.abspath(args.config)), val)
+                val = os.path.normpath(val)
+            require(os.path.isabs(val), f"{name}.{field} must be absolute or start with ./ or ../")
             c[field] = val
     return {k: config[k] for k in TOOLS if k in config}
 
@@ -109,7 +112,7 @@ META = ("protein_class", "host", "growth_c", "mode", "target_copies", "group")
 CLASSES = ("unspecified", "soluble", "membrane", "disordered", "peptide")
 
 
-def contexts(items, args):
+def contexts(items, args, *, allow_both=False):
     """Rows in a metadata file selectively override global command-line defaults."""
     by_id = {(job, chain): {f: getattr(args, f) for f in META} for job, chain, _ in items}
     if args.metadata:
@@ -133,9 +136,10 @@ def contexts(items, args):
                     v = row.get(k, "").strip()
                     if v:
                         by_id[tag][k] = int(v) if k in ("growth_c", "target_copies") else v
+    modes = ("Cell", "Lysate", "Both", None) if allow_both else ("Cell", "Lysate", None)
     for m in by_id.values():
         require(m["protein_class"] in CLASSES, "Unknown protein class")
-        require(m["mode"] in ("Cell", "Lysate", None), "Invalid TPP mode")
+        require(m["mode"] in modes, "Invalid TPP mode")
         require(
             m["target_copies"] is None or m["target_copies"] > 0, "target_copies must be positive"
         )

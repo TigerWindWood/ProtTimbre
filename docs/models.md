@@ -10,7 +10,7 @@ The main environment reads FASTA, calculates descriptors and AGGRESCAN scores, r
 cp examples/models.json config.local.json
 ```
 
-Edit the paths in `config.local.json`. Delete unused predictor sections. No unconfigured model is downloaded by ProtTimbre. Use absolute paths for executables and directories. Paths can contain environment variables. Use trusted programs and model snapshots. Keep the configuration, sequences and model files outside version control.
+Edit `config.local.json` and delete unused predictor sections. Executables and directories starting with `./` or `../` are relative to the configuration file, regardless of where you run ProtTimbre. The example assumes a `models` directory beside the copied configuration. Absolute paths, `~` and environment variables also work. Stoic checkpoint identifiers follow the separate rules below. Use only trusted programs and model snapshots. Keep local configuration, sequences and model files outside version control.
 
 | Program | Version used to define the adapter | Installation and inputs |
 | --- | --- | --- |

@@ -24,6 +24,34 @@ prottimbre assess --fasta examples/proteins.fasta \
 
 Open `runs/demo/properties.tsv`. The four example records contain three distinct sequences. Run the command again to verify cache hits. To analyze your own sequences, replace the example FASTA file and omit `--metadata` if you have no accompanying table.
 
+### Compare sequences in one table
+
+Use `table` for a single tab-separated file. Give each FASTA record a unique ID.
+The table keeps the original order, including identical sequences with different IDs.
+
+```bash
+prottimbre table --fasta examples/proteins.fasta -o runs/comparison.tsv
+```
+
+With the [optional models](docs/models.md) configured, a single command can also
+report NetSolP S and U, both DeepSTABp modes and the predicted homomer copy number.
+Choose the host and source growth temperature for your sample. This example assumes
+expression in *E. coli* and a source organism that grows at 25 °C.
+
+```bash
+prottimbre table --fasta proteins.fasta --config config.local.json \
+  --host ecoli --growth-c 25 --mode Both --require-all -o runs/comparison-full.tsv
+```
+
+- `KR_count` and `DE_count` count Lys + Arg and Asp + Glu. Charge at the selected pH is calculated separately. The table also counts cysteine, tyrosine and tryptophan.
+- `A280_1mg_mL_1cm` estimates absorbance at 280 nm for 1 mg/mL of pure protein in a 1 cm path. It divides the reduced molar extinction coefficient (M⁻¹ cm⁻¹) by the unmodified sequence mass in Da.
+- S and U are model scores. Neither gives a purification success rate. The two TPP temperatures describe different assay contexts. Neither establishes the melting point of purified protein.
+- Blank cells mean unavailable or unrequested results. Check `issues` for disabled tools, skipped records and failures. Zero is a valid value. A failed batch returns 2. With `--require-all`, missing predictions return 3, including either missing Tm in `Both` mode. Both cases keep the partial table.
+
+Choose a new filename for each table. The default cache and logs are temporary.
+Pass `--cache` to reuse a separate database. Use `--metadata` for per-record conditions.
+Use `assess` for structure analysis, measurements, persistent logs or verifiable reports.
+
 ### Check a run before loading models
 
 Add `--dry-run` to your planned assessment. For example, preview the supplied mixed cohort with all model sections enabled.
