@@ -99,3 +99,8 @@ Run `python -m unittest discover -s tests -v` after installing the benchmark ext
 Use **Cite this repository** on GitHub to copy the software citation in APA or BibTeX format.
 The [citation metadata](CITATION.cff) identifies the package version. For work based on a
 source checkout, also record the commit reported by `git rev-parse HEAD` in that checkout.
+
+For a source archive created with `git archive` from a commit or tag, look for the
+full commit ID in [`.git_archival.txt`](.git_archival.txt). A literal `$Format:%H$`
+means the exporter left the revision unspecified. In that case, use the commit
+from the original checkout or download record.
