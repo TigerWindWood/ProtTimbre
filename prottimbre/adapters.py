@@ -5,6 +5,8 @@ import importlib.metadata
 import json
 import math
 import subprocess
+from functools import partial
+from pathlib import Path
 
 from .common import FIELDS, canonical, require
 
@@ -213,7 +215,47 @@ def stoic(batch, c, tmp, log):
         )
 
 
-ADAPTERS = {"netsolp": netsolp, "deepstabp": deepstabp, "stoic": stoic}
+def solubility_head(name, batch, c, tmp, log):
+    fasta = tmp / "input.fa"
+    result = tmp / "scores.tsv"
+    fasta.write_text("".join(f">{sid}\n{seq}\n" for sid, seq in batch.items()), encoding="ascii")
+    external(
+        [
+            c["python"],
+            str(Path(__file__).with_name("solubility_worker.py")),
+            name,
+            "--assets",
+            c["assets"],
+            "--backbone",
+            c["backbone"],
+            "--device",
+            c["device"],
+            "--fasta",
+            str(fasta),
+            "--output",
+            str(result),
+        ],
+        tmp,
+        log,
+    )
+    with result.open(encoding="ascii", newline="") as stream:
+        rows = csv.reader(stream, delimiter="\t", strict=True)
+        require(next(rows, None) == ["id", "score"], "Invalid score header")
+        seen = set()
+        for sid, raw in rows:
+            require(sid in batch and sid not in seen, "Unknown or duplicate solubility ID")
+            seen.add(sid)
+            yield sid, {name + "_sol": num(raw, prob=True)}
+        require(seen == batch.keys(), "Missing solubility predictions")
+
+
+ADAPTERS = {
+    "netsolp": netsolp,
+    "deepstabp": deepstabp,
+    "stoic": stoic,
+    "oracle_sol": partial(solubility_head, "oracle"),
+    "plm_sol": partial(solubility_head, "plm"),
+}
 
 
 def check_stoic_candidates(record):
@@ -245,7 +287,18 @@ def validate(tool, rec):
         if field == "top3":
             require(isinstance(v, str) and v and v.isprintable(), "Invalid stoichiometry list")
         else:
-            num(v, field in {"solubility", "usability", "top1_score"})
+            num(
+                v,
+                field
+                in {
+                    "solubility",
+                    "usability",
+                    "top1_score",
+                    "protein_sol",
+                    "oracle_sol",
+                    "plm_sol",
+                },
+            )
     if tool == "stoic":
         require(type(rec["copies"]) is int and rec["copies"] >= 1, "Invalid stoichiometry")
         check_stoic_candidates(rec)

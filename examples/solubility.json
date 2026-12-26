@@ -1,0 +1,20 @@
+{
+  "oracle_sol": {
+    "version": "oracle-113997c-esm2-650M",
+    "python": "./models/env/bin/python",
+    "assets": "./models",
+    "backbone": "./models/esm2_t33_650M_UR50D.pt",
+    "device": "cuda"
+  },
+  "plm_sol": {
+    "version": "plm-697eb66-prott5",
+    "python": "./models/env/bin/python",
+    "assets": "./models",
+    "backbone": "./models/protT5",
+    "device": "cuda"
+  },
+  "protein_sol": {
+    "archive": "./models/protein-sol.zip"
+  },
+  "wh_margin": {}
+}

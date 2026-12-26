@@ -11,7 +11,9 @@ VERSION = __version__
 AA = set("ACDEFGHIKLMNPQRSTVWY")
 COLUMNS = "job property evidence value unit context source replicate".split()
 TOOLS = ("descriptors", "aggrescan", "netsolp", "deepstabp", "stoic")
+SOLUBILITY_TOOLS = ("oracle_sol", "plm_sol", "protein_sol", "wh_margin")
 FIELDS = {
+    **{name: [name] for name in SOLUBILITY_TOOLS},
     "descriptors": [
         "MW_Da",
         "pI",

@@ -52,6 +52,22 @@ Choose a new filename for each table. The default cache and logs are temporary.
 Pass `--cache` to reuse a separate database. Use `--metadata` for per-record conditions.
 Use `assess` for structure analysis, measurements, persistent logs or verifiable reports.
 
+### Compare multiple solubility methods
+
+With [local solubility models](docs/models.md#additional-solubility-columns) configured,
+add `--solubility-config` to the table command. Each protein still occupies one row.
+
+```bash
+prottimbre table --fasta proteins.fasta --config config.local.json \
+  --solubility-config config.local.solubility.json --host ecoli \
+  --growth-c 25 --mode Both --require-all -o runs/solubility.tsv
+```
+
+The five columns report NetSolP S, ORACLE-Sol, PLM_Sol, Protein-Sol QuerySol and
+the revised Wilkinson–Harrison margin. NetSolP U remains a separate expression proxy.
+Compare proteins within each column. These methods use different scales and reference
+systems, so averaging the raw values would be misleading.
+
 ### Check a run before loading models
 
 Add `--dry-run` to your planned assessment. For example, preview the supplied mixed cohort with all model sections enabled.
