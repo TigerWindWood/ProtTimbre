@@ -180,6 +180,11 @@ def build_parser():
 
     t = sub.add_parser("table", help="Compare FASTA records in one compact TSV file")
     sequence_options(t, table=True)
+    t.add_argument(
+        "--solubility-config",
+        type=Path,
+        help="JSON selecting additional solubility columns independently of --only",
+    )
     t.set_defaults(func=run_table, structure=None, chain=None, target_copies=None, group=None)
     add_doctor(sub)
     add_verify(sub)

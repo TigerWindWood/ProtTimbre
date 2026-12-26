@@ -18,6 +18,51 @@ Edit `config.local.json` and delete unused predictor sections. Executables and d
 | [DeepSTABp](https://github.com/CSBiology/deepStabP/tree/87acc74a2d88745fcbedf75335922e2a02b68de1/src/Api) | `87acc74` | Use the upstream Python API directory and its checkpoint. This adapter calls the local Python implementation directly. |
 | [Stoic](https://github.com/PickyBinders/stoic/tree/adb72e0ddcb755c285b92fba264661cdfaab6b83) | `adb72e0` | Install the upstream package with its own dependencies and make the [checkpoint](https://huggingface.co/PickyBinders/stoic) and ESM-2 assets available locally. |
 
+### Additional solubility columns
+
+`table` accepts a second, optional JSON file for comparing multiple solubility methods.
+Copy `examples/solubility.json` to `config.local.solubility.json` and remove any sections
+you do not need. Paths beginning with `./` or `../` refer to that file’s directory.
+Only load code and weights you trust. The example contains no weights.
+
+| Column | Input and meaning |
+| --- | --- |
+| `solubility` | NetSolP S from the main model configuration. NetSolP U stays in `usability`. |
+| `oracle_sol` | ORACLE-Sol class 1 softmax from the ESM2-650M CLS embedding. |
+| `plm_sol` | PLM_Sol sigmoid score. ProtT5 embeddings are trimmed to the original length before applying the classifier separately to each sequence. |
+| `protein_sol` | Protein-Sol scaled QuerySol, relative to a cell-free reference population. |
+| `wh_margin` | Revised Wilkinson–Harrison discriminant 1.71 − CV. Positive favors solubility, negative favors insolubility and zero is undecided. This value can exceed one. |
+
+To try the built-in rule alone, put `{"wh_margin": {}}` in the second file and run
+`prottimbre table --fasta examples/proteins.fasta --host ecoli --solubility-config config.local.solubility.json -o runs/rule.tsv`.
+The rule follows [Harrison 2000, Table 1](https://www.biotech.ou.edu/innovations.pdf).
+For Protein-Sol, provide Bash, Perl and the original [Manchester software archive](https://protein-sol.manchester.ac.uk/software).
+The adapter checks the ZIP against SHA-256 `4df32c61fca53adcb2394a528babd1ad85cb5c551bf7bd1c56d134097fb2b1b8` before running the upstream scripts in a temporary directory.
+
+For the neural models use a separate interpreter. The tested GPU environment used
+Python 3.10, PyTorch 2.5.1, Transformers 4.48.1, NumPy and fair-esm 2.0.0.
+Set each `python` and `backbone` independently. Set `device` to `cuda` for GPU or
+`cpu` where the required operations and precision are supported. Under each
+configured `assets` directory, provide the following files for the selected method.
+
+- [ORACLE-Sol](https://github.com/61-Keys/oracle-sol/tree/113997c54b8aec36c575a5a39219f511ec78e001) needs `oracle/predictor.py`, `oracle/mlp_head.pt` and the [encoder configuration](https://huggingface.co/facebook/esm2_t33_650M_UR50D/blob/main/config.json) saved as `esmconfig.json`. The backbone is the fair-esm checkpoint `esm2_t33_650M_UR50D.pt`. The worker checks CLS parity against fair-esm on two control sequences.
+- [PLM_Sol](https://github.com/Violet969/PLM_Sol/tree/697eb6699d4f7fa66129ec36f8575e8c921070c0) needs `plm/biLSTM_TextCNN.py` and `plm/model_param.t7`. Use the local [ProtT5-XL-UniRef50](https://huggingface.co/Rostlab/prot_t5_xl_half_uniref50-enc) FP16 encoder directory as the backbone. Save its standard residue IDs as `tokens.json` in `assets`, using `python -c 'import json; print(json.dumps(dict(zip("ALGVSREDTIPKFQNYMHWC", range(3, 23)))))' > tokens.json` from that directory.
+
+The neural workers load locally in inference mode and require complete classifier
+weights. Set a distinct `version` for each model snapshot and update it whenever
+the local weights change. The same sequence and model settings use one prediction
+across repeated IDs and TPP modes. Use `--refresh` to recompute cached values.
+
+The E. coli methods require `--host ecoli` and skip explicitly annotated membrane,
+disordered and peptide inputs. Protein-Sol requires at least 21 residues. PLM_Sol
+requires at least 9. This workflow caps both additional neural models at 1022
+residues and does not truncate longer sequences. Noncanonical sequences remain
+unscored. Check `issues` for skipped or failed predictions. The main `--only` flag
+selects the original tools, while the second file selects the additional columns.
+`--require-all` includes every selected extra in the completeness check.
+Omitting the second file preserves the original schema. The detailed `assess`
+and `verify` commands keep their original five endpoints.
+
 ### NetSolP
 
 1. Extract the DTU package. Set `server` to the folder containing `predict.py` and `data.py`. Set `models` to the directory containing `ESM12_alphabet.pkl` and the quantized ONNX files.

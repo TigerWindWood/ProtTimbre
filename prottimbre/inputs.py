@@ -4,7 +4,7 @@ import csv
 import os
 import re
 
-from .common import TOOLS, read_json, require
+from .common import SOLUBILITY_TOOLS, TOOLS, read_json, require
 
 
 def inputs(args):
@@ -45,6 +45,51 @@ def validate_items(items):
             seq and seq.isascii() and seq.isalpha() and seq.isupper(),
             f"{job}: invalid protein sequence",
         )
+
+
+def local_path(config, value, label):
+    # Keep interpreter symlinks intact so virtual environments remain isolated.
+    require(isinstance(value, str) and value.strip(), f"Missing path for {label}")
+    val = os.path.expanduser(os.path.expandvars(value))
+    if val.startswith(("./", "../")):
+        val = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(config)), val))
+    require(os.path.isabs(val), f"{label} must be absolute or start with ./ or ../")
+    return val
+
+
+def solubility_config(path):
+    if not path:
+        return {}
+    raw = read_json(path)
+    require(
+        isinstance(raw, dict) and raw and set(raw) <= set(SOLUBILITY_TOOLS),
+        "Expected a non-empty selection of solubility models",
+    )
+    selected = {}
+    for name in SOLUBILITY_TOOLS:
+        if name not in raw:
+            continue
+        c = raw[name]
+        require(isinstance(c, dict), f"Invalid settings for {name}")
+        if name == "wh_margin":
+            require(not c, "WH takes no settings")
+        elif name == "protein_sol":
+            require(set(c) == {"archive"}, "Protein-Sol requires an archive")
+            c["archive"] = local_path(path, c["archive"], "protein_sol.archive")
+        else:
+            require(
+                set(c) == {"python", "assets", "backbone", "device", "version"},
+                f"{name} requires python, assets, backbone, device and version",
+            )
+            require(c["device"] in ("cpu", "cuda"), f"Invalid {name} device")
+            require(
+                isinstance(c["version"], str) and re.fullmatch(r"[A-Za-z0-9_.-]+", c["version"]),
+                f"Invalid {name} version",
+            )
+            for field in ("python", "assets", "backbone"):
+                c[field] = local_path(path, c[field], f"{name}.{field}")
+        selected[name] = c
+    return selected
 
 
 def configure(args):
@@ -98,13 +143,7 @@ def configure(args):
             )
             c["model"] = model
         for field in set(c) & {"python", "executable", "server", "models", "api_dir"}:
-            # Do not resolve python symlinks; venv paths must stay intact.
-            val = os.path.expanduser(os.path.expandvars(c[field]))
-            if val.startswith(("./", "../")):
-                val = os.path.join(os.path.dirname(os.path.abspath(args.config)), val)
-                val = os.path.normpath(val)
-            require(os.path.isabs(val), f"{name}.{field} must be absolute or start with ./ or ../")
-            c[field] = val
+            c[field] = local_path(args.config, c[field], f"{name}.{field}")
     return {k: config[k] for k in TOOLS if k in config}
 
 
