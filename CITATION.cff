@@ -6,6 +6,6 @@ message: >-
   record the version or commit used for your analysis.
 authors:
   - name: "ProtTimbre contributors"
-version: "0.3.0"
+version: "0.4.0"
 repository-code: "https://github.com/TigerWindWood/ProtTimbre"
 url: "https://github.com/TigerWindWood/ProtTimbre"

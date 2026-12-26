@@ -1,20 +1,20 @@
 {
   "netsolp": {
     "version": "DTU-1.0-2b46f41",
-    "python": "/opt/netsolp-env/bin/python",
-    "server": "/opt/NetSolP-1.0/PredictionServer",
-    "models": "/opt/NetSolP-1.0/PredictionServer/models",
+    "python": "./models/netsolp-env/bin/python",
+    "server": "./models/NetSolP-1.0/PredictionServer",
+    "models": "./models/NetSolP-1.0/PredictionServer/models",
     "model": "ESM1b",
     "threads": 4
   },
   "deepstabp": {
     "version": "CSBiology-87acc74",
-    "python": "/opt/deepstabp-env/bin/python",
-    "api_dir": "/opt/deepStabP/src/Api"
+    "python": "./models/deepstabp-env/bin/python",
+    "api_dir": "./models/deepStabP/src/Api"
   },
   "stoic": {
     "version": "PickyBinders-adb72e0",
-    "executable": "/opt/stoic-env/bin/stoic_predict_stoichiometry",
+    "executable": "./models/stoic-env/bin/stoic_predict_stoichiometry",
     "model": "PickyBinders/stoic",
     "device": "auto"
   }

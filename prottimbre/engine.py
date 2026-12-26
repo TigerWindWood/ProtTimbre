@@ -79,22 +79,25 @@ def group_requests(name, base, records, sequences):
     return pending, mapped, skipped
 
 
-def preview(config, records, sequences, args):
+def preview(config, records, sequences, args, *, thermal_records=None):
     """Describe eligibility and the work required with an empty cache."""
     print(f"Dry run. Records={len(records)}, unique sequences={len(sequences)}. Cache ignored.")
+    if thermal_records is None:
+        thermal_records = records
     eligible = 0
     for name in TOOLS:
         if name not in config:
             print(f"{name}: disabled")
             continue
-        pending, _, skipped = group_requests(name, config[name], records, sequences)
-        n = len(records) - sum(skipped.values())
+        rows = thermal_records if name == "deepstabp" else records
+        pending, _, skipped = group_requests(name, config[name], rows, sequences)
+        n = len(rows) - sum(skipped.values())
         eligible += n * sum(tool == name for tool, *_ in ENDPOINTS.values())
         unique = sum(map(len, pending.values()))
         batches = sum((len(g) + args.batch_size - 1) // args.batch_size for g in pending.values())
         reasons = "".join(f", {reason}={count}" for reason, count in sorted(skipped.items()))
-        print(f"{name}: {n}/{len(records)} eligible, requests={unique}, batches={batches}{reasons}")
-    total = len(records) * len(ENDPOINTS)
+        print(f"{name}: {n}/{len(rows)} eligible, requests={unique}, batches={batches}{reasons}")
+    total = len(records) * (len(ENDPOINTS) - 1) + len(thermal_records)
     print(f"Eligible endpoints {eligible}/{total}. No models or installation checks were run.")
     return 3 if args.require_all and eligible != total else 0
 

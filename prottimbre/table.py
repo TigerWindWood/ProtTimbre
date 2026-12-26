@@ -1,0 +1,107 @@
+"""One sequence comparison table, with one row per input record."""
+
+import sys
+import tempfile
+from copy import copy
+from pathlib import Path, PureWindowsPath
+
+from .common import AA, ENDPOINTS, TOOLS, digest, require
+from .engine import preview, solve
+from .inputs import configure, contexts, inputs
+from .reports import tsv
+
+COLUMNS = (
+    "job length solubility usability Tm_Lysate_C Tm_Cell_C Na4vSS nHS copies "
+    "MW_Da pI charge_pH charge GRAVY KR_count DE_count Cys_count Tyr_count Trp_count "
+    "epsilon280_reduced A280_1mg_mL_1cm protein_class host growth_c mode issues"
+).split()
+
+
+def composition(seq):
+    if set(seq) - AA:
+        return {}
+    return {
+        "KR_count": seq.count("K") + seq.count("R"),
+        "DE_count": seq.count("D") + seq.count("E"),
+        "Cys_count": seq.count("C"),
+        "Tyr_count": seq.count("Y"),
+        "Trp_count": seq.count("W"),
+    }
+
+
+def compact(group, seq, ph):
+    # Only the TPP request depends on mode. All other results are shared.
+    first = group[0]
+    row = {key: first.get(key) for key in COLUMNS}
+    row.update(composition(seq))
+    if "MW_Da" in first:
+        row["charge_pH"] = ph
+        # Beer-Lambert at 1 g/L, path length 1 cm, reduced cysteines.
+        row["A280_1mg_mL_1cm"] = first["epsilon280_reduced"] / first["MW_Da"]
+    if len(group) == 2:
+        row["mode"] = "Both"
+    issues = []
+    for tool in TOOLS:
+        split_modes = tool == "deepstabp" and len(group) > 1
+        for rec in group if split_modes else [first]:
+            status = rec.get(tool + "_status", "disabled")
+            if status not in ("computed", "cached"):
+                name = f"{tool}.{rec['mode']}" if split_modes else tool
+                issues.append(f"{name}={status}")
+    for rec in group:
+        if "Tm_C" in rec:
+            row[f"Tm_{rec['mode']}_C"] = rec["Tm_C"]
+    row["issues"] = ",".join(issues)
+    return row
+
+
+def run_table(args):
+    require(0 <= args.ph <= 14, "--ph must be between 0 and 14")
+    require(args.batch_size > 0, "Use a positive batch size")
+    require(not args.out.exists() and not args.out.is_symlink(), "Use a new output file")
+    if args.cache:
+        paths = (args.fasta, args.metadata, args.config, args.out)
+        require(
+            args.cache.resolve() not in {p.resolve() for p in paths if p},
+            "Cache path overlaps data",
+        )
+    batch = inputs(args)
+    config = configure(args)
+    metadata = contexts(batch, args, allow_both=True)
+    sequences = {}
+    groups = []
+    for job, chain, seq in batch:
+        meta = metadata[job, chain]
+        for label in (job, meta["host"]):
+            text = label.strip().replace("\\", "/")
+            require(
+                not PureWindowsPath(text).root and not text.startswith(("~/", "../", "./")),
+                "Use labels without local paths",
+            )
+        sid = digest(seq)
+        sequences[sid] = seq
+        modes = ("Lysate", "Cell") if meta["mode"] == "Both" else (meta["mode"],)
+        base = dict(job=job, length=len(seq), seq_sha256=sid, **meta)
+        groups.append([dict(base, mode=mode) for mode in modes])
+
+    records = [record for group in groups for record in group]
+    if args.dry_run:
+        return preview(config, [g[0] for g in groups], sequences, args, thermal_records=records)
+    with tempfile.TemporaryDirectory() as work:
+        # Keep logs and the default cache out of the result directory.
+        settings = copy(args)
+        settings.out = Path(work)
+        stats = solve(config, records, sequences, settings)
+    rows = (compact(g, sequences[g[0]["seq_sha256"]], args.ph) for g in groups)
+    content = tsv(rows, COLUMNS)
+    args.out.parent.mkdir(parents=True, exist_ok=True)
+    with args.out.open("x", encoding="utf-8", newline="") as output:
+        output.write(content)
+    print(f"{len(groups)} rows written to {args.out}")
+    if any(s["failed"] for s in stats.values()):
+        print("Some model batches failed. Check the issues column.", file=sys.stderr)
+        return 2
+    if args.require_all and any(key not in r for r in records for _, key, *_ in ENDPOINTS.values()):
+        print("Incomplete prediction coverage. Check the issues column.", file=sys.stderr)
+        return 3
+    return 0

@@ -108,6 +108,21 @@ class Planning(unittest.TestCase):
             json.loads((self.out / "manifest.json").read_text())["structure"]["cache_hits"], 0
         )
 
+    def test_executables_are_relative_to_config_and_keep_venv_symlinks(self):
+        folder = self.root / "portable"
+        folder.mkdir()
+        config = folder / "config.json"
+        settings = json.loads(self.config.read_text())
+        (folder / "venv").mkdir()
+        link = folder / "venv" / "python"
+        link.symlink_to(sys.executable)
+        settings["netsolp"].update(python="./venv/python", server="../server")
+        config.write_text(json.dumps(settings))
+        args = build_parser().parse_args(["doctor", "--config", str(config)])
+        parsed = configure(args)
+        self.assertEqual(parsed["netsolp"]["python"], str(link))
+        self.assertEqual(parsed["netsolp"]["server"], str(self.root / "server"))
+
     def test_stoic_model_paths_and_hub_ids(self):
         config = self.root / "models.json"
         settings = json.loads(self.config.read_text())
