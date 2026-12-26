@@ -11,7 +11,7 @@
 When available, the parser maps observed residues to the declared SEQRES or entity polymer sequence. For interrupted PDB sequences it prefers author positions that agree with the entire declared index mapping, then uses Gemmi alignment. Repeats and unusual numbering can make missing-residue placement ambiguous. Check `auth_residue` against `seq_position`. Without a declared sequence, `coordinates_only` indicates that terminal truncations may be invisible. An apparent chain break in this mode suppresses sequence predictions unless a matching reference is supplied.
 
 - With `--fasta`, each ID is the first FASTA header token. Use one matching filename per ID, optionally ending in `_model`. Specify `--chain` for a multichain model. One file and one FASTA record may have different names if their sequences agree.
-- With `--run`, each selected DesignChord job and chain must match its structure. The plan checksum is verified. The same sequence can be associated with multiple structures.
+- With `--run`, ProtTimbre verifies the checksum of `plan.json`. When you also supply structures, each selected job and chain must match its structure. The same sequence can be associated with multiple structures.
 - An explicit reference mismatch fails validation. Noncanonical sequence letters are flagged. Heavy-atom adequacy is a basic check, not full structure validation. CA-only models are excluded from surface calculations. For predicted structures only, `--plddt` reads Cα B values on the 0–100 scale. Do not enable it for experimental B factors.
 
 ## Readouts and units

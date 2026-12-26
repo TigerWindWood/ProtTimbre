@@ -2,7 +2,7 @@
 
 **Assess protein properties from structures, sequences or both.** Use ProtTimbre on natural sequences, designed proteins or variant libraries. Each input keeps its own identifier, experimental context and per-model status. The same sequence can be evaluated once and mapped back to many designs.
 
-[中文指南](docs/guide.zh.md) · [Worked example](examples/1crn) · [Model setup](docs/models.md) · [Output and benchmarking](docs/evaluation.md) · [DesignChord](https://github.com/TigerWindWood/DesignChord)
+[Worked example](examples/1crn) · [Model setup](docs/models.md) · [Output and benchmarking](docs/evaluation.md)
 
 ## Quick start
 
