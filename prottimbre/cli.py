@@ -24,22 +24,23 @@ def assess(args):
         args.aggregation_axis == "Na4vSS" or args.structure and args.pareto,
         "The structural axis requires --structure and --pareto",
     )
+    # Check before opening SQLite or overwriting a previously verifiable report.
+    require(
+        args.structure or not (args.out / "residues.tsv").exists(),
+        "A sequence-only run would leave a stale residues.tsv. Use a different output directory.",
+    )
+    outputs = {
+        args.out / name
+        for name in ("properties.tsv", "biophysics.tsv", "manifest.json", "residues.tsv")
+    }
+    # Both successful and failed batches can append to a tool log.
+    outputs.update(args.out / f"{tool}.log" for tool in TOOLS)
+    outputs.update({path.resolve() for path in outputs})
+    cache = (args.cache or args.out / "cache.sqlite").resolve()
+    require(cache not in outputs, "Cache path overlaps a report or log")
     for source in (args.measurements, args.fasta, args.metadata, args.config, args.structure):
         if source:
-            require(
-                source.resolve()
-                not in {
-                    args.out / n
-                    for n in (
-                        "properties.tsv",
-                        "biophysics.tsv",
-                        "manifest.json",
-                        "cache.sqlite",
-                        "residues.tsv",
-                    )
-                },
-                "Input and output paths overlap",
-            )
+            require(source.resolve() not in outputs | {cache}, "Input and output paths overlap")
     batch = inputs(args)
     config = configure(args)
     surface, residues, structure_stats = {}, {}, {}

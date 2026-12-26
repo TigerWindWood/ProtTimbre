@@ -67,11 +67,14 @@ The basic installation calculates the first two rows and surface exposure when c
 Copy `examples/models.json` to `config.local.json` and point it to trusted local installations. This example assumes soluble proteins expressed in *E. coli* and a source organism that grows at 37 °C. Choose the appropriate source temperature and assay for your data.
 
 ```bash
-prottimbre doctor --config config.local.json
+prottimbre doctor --config config.local.json --require-all --smoke-test runs/model_check
 prottimbre assess --fasta proteins.fasta --config config.local.json \
   --protein-class soluble --host ecoli --growth-c 37 --mode Lysate \
   --require-all --cache runs/shared.sqlite -o runs/proteins
+prottimbre verify runs/proteins --require-all
 ```
+
+The smoke test runs fresh inference for two artificial sequences and verifies the saved tables. Use a new directory for each test. Omit `--smoke-test` for a static check. A successful smoke test confirms that the selected tools run and their results can be read. Testing predictive accuracy requires independent measurements.
 
 Use `--metadata` when protein classes or experimental conditions vary between records. Membrane segments can raise sequence aggregation scores. The default workflow keeps membrane proteins in the table and excludes annotated membrane, disordered and peptide records from NetSolP. The protein class comes from your annotation.
 
@@ -85,7 +88,7 @@ Use `--metadata` when protein classes or experimental conditions vary between re
 
 ## Test the contribution of structure
 
-Use an independent aggregation assay to compare the sequence score with the fraction of accessible surface contributed by hotspot side chains. Both scoring methods are evaluated on the same matched records. This is an empirical check, not a claim of higher accuracy.
+Use an independent aggregation assay to compare the sequence score with the fraction of accessible surface contributed by hotspot side chains. Both scoring methods are evaluated on the same matched records. When comparing surface scores, the benchmark excludes records flagged for incomplete chains or assemblies by default. This is an empirical check, not a claim of higher accuracy.
 
 ```bash
 prottimbre benchmark --predictions runs/structures/properties.tsv \

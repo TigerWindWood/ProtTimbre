@@ -13,6 +13,10 @@ When available, the parser maps observed residues to the declared SEQRES or enti
 - With `--fasta`, each ID is the first FASTA header token. Use one matching filename per ID, optionally ending in `_model`. Specify `--chain` for a multichain model. One file and one FASTA record may have different names if their sequences agree.
 - An explicit reference mismatch fails validation. Noncanonical sequence letters are flagged. Heavy-atom adequacy is a basic check, not full structure validation. CA-only models are excluded from surface calculations. For predicted structures only, `--plddt` reads Cα B values on the 0–100 scale. Do not enable it for experimental B factors.
 
+### Chain and assembly status
+
+`structure_status` describes the selected chain and whether surface calculations were possible. `assembly_status` accounts for every protein chain used in the calculation, including chains hidden by `--chain`. A complete chain may have an incomplete partner, so an `ok` chain can appear in a `partial` assembly. Missing partner coordinates can affect exposure and burial. `insufficient_atoms` means surface values are unavailable. The structure-based Pareto comparison marks rows with either status outside `ok` as `review_structure`.
+
 ## Readouts and units
 
 | Output | Meaning |
@@ -50,7 +54,7 @@ job	property	evidence	value	unit	context	source	replicate
 
 Use the existing job ID, a property from `solubility`, `soluble_expression`, `aggregation`, `thermal_stability` or `oligomeric_state`, and `measured` for evidence. For multiple chains identify the protein or chain in the context. Provide a finite number and unit, or a text label with `category`. Keep measurements and computed outputs in separate files. The supplied structural descriptors stay in the wide and residue tables. They do not count as extra predictions of the five primary properties.
 
-`manifest.json` reports counts and checksums for the current result files. Use a dedicated output directory for each distinct analysis. Exit code 0 indicates successful execution of eligible tools, 1 is invalid input or a setup error, 2 flags failed batches, and 3 indicates unmet `--require-all` coverage. Review the status columns even on a successful run.
+`manifest.json` reports counts and checksums for the current result files. The input type is `paired` when a reference FASTA and coordinates are both supplied. Use a dedicated output directory for each distinct analysis. A sequence-only run refuses to reuse a directory containing `residues.tsv`, preserving the original report. Keep any shared cache separate from inputs and output tables. Exit code 0 indicates successful execution of eligible tools, 1 is invalid input or a setup error, 2 flags failed batches, and 3 indicates unmet `--require-all` coverage. Review the status columns even on a successful run.
 
 ## Prediction coverage
 
@@ -90,6 +94,8 @@ The label file has `job`, `chain` and `label` with one prespecified outcome per 
 | `multiclass` | Accuracy, macro-F1 and MCC for exact class labels. For `copies` use integer strings as labels. |
 | `association` | Spearman and Pearson for two continuous scales |
 | `regression` | MAE, RMSE, Spearman and Pearson. Use matching physical units. |
+
+When either score is a surface measurement or `mean_CA_pLDDT`, the benchmark checks the available `structure_status` and `assembly_status` columns. Records with a non-`ok` status are counted in `excluded.incomplete_structure`. To explore the effect of including such records, repeat with `--include-partial-structures` and inspect `n_incomplete_structures_used`. Missing scores remain excluded. Older or external tables may lack one or both status columns. In those cases the benchmark can apply only the checks supported by the supplied columns. Sequence-only comparisons do not apply structural exclusions.
 
 ### References
 

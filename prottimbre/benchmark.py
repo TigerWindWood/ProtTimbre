@@ -37,11 +37,17 @@ def add_command(sub):
     parser.add_argument(
         "--threshold", type=float, help="Prespecified cutoff for binary MCC and accuracy"
     )
+    parser.add_argument(
+        "--include-partial-structures",
+        action="store_true",
+        help="Use available scores from incomplete chains or assemblies for descriptive analysis",
+    )
     parser.add_argument("-o", "--out", type=Path, required=True, help="Output JSON")
     parser.set_defaults(func=benchmark)
 
 
-def indexed(path, key):
+def indexed(path, key, *, incomplete=None):
+    """Index one column and optionally collect IDs flagged by the available status columns."""
     result = {}
     with path.open(encoding="utf-8-sig", newline="") as fp:
         reader = csv.DictReader(fp, delimiter="\t", strict=True)
@@ -55,6 +61,11 @@ def indexed(path, key):
             tag = r["job"].strip(), r["chain"].strip()
             require(all(tag) and tag not in result, f"Empty or repeated identifier {tag}")
             result[tag] = r[key].strip()
+            if incomplete is not None and any(
+                r.get(field, "ok").strip() != "ok"
+                for field in ("structure_status", "assembly_status")
+            ):
+                incomplete.add(tag)
     return result
 
 
@@ -97,11 +108,15 @@ def metrics(y, pred, task, threshold=None):
 
 
 def benchmark(args):
+    from .structure import STRUCTURE_SCORES
+
     require(
         args.out.resolve() not in {args.labels.resolve(), args.predictions.resolve()},
         "Would overwrite input",
     )
-    predictions = indexed(args.predictions, args.score)
+    structural = args.score in STRUCTURE_SCORES or args.baseline in STRUCTURE_SCORES
+    incomplete = set() if structural else None
+    predictions = indexed(args.predictions, args.score, incomplete=incomplete)
     labels = indexed(args.labels, args.label)
     require(
         args.baseline or args.baseline_threshold is None, "--baseline-threshold requires --baseline"
@@ -111,11 +126,15 @@ def benchmark(args):
     misses = {"no_label": 0, "unmatched_id": 0, "no_score": 0}
     if reference is not None:
         misses["no_baseline"] = 0
+    if structural:
+        misses["incomplete_structure"] = 0
     for tag, y in labels.items():
         if not y:
             misses["no_label"] += 1
         elif tag not in predictions:
             misses["unmatched_id"] += 1
+        elif structural and not args.include_partial_structures and tag in incomplete:
+            misses["incomplete_structure"] += 1
         elif not predictions[tag]:
             misses["no_score"] += 1
         elif reference is not None and not reference[tag]:
@@ -134,6 +153,9 @@ def benchmark(args):
         threshold=args.threshold,
         metrics={k: float(v) if v is not None else None for k, v in raw.items()},
     )
+    if structural:
+        info["include_partial_structures"] = args.include_partial_structures
+        info["n_incomplete_structures_used"] = len(incomplete.intersection(used))
     if reference is not None:
         ref = metrics(truth, [reference[tag] for tag in used], args.task, args.baseline_threshold)
         info["baseline"] = args.baseline

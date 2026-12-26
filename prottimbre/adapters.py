@@ -2,10 +2,11 @@
 
 import csv
 import importlib.metadata
+import json
 import math
 import subprocess
 
-from .common import FIELDS, canonical, read_json, require
+from .common import FIELDS, canonical, require
 
 
 def descriptors(batch, ph):
@@ -29,9 +30,24 @@ def descriptors(batch, ph):
 
 
 def num(value, prob=False):
-    v = float(value)
+    require(not isinstance(value, bool), "Expected a number, got a boolean")
+    try:
+        v = float(value)
+    except (TypeError, ValueError, OverflowError) as error:
+        raise ValueError("Invalid numerical result") from error
     require(math.isfinite(v) and (not prob or 0 <= v <= 1), "Invalid numerical result")
     return v
+
+
+def _prediction_json(path):
+    # The standard decoder silently keeps the last value of a repeated field.
+    def unique_fields(pairs):
+        fields = dict(pairs)
+        require(len(fields) == len(pairs), "Duplicate field in prediction JSON")
+        return fields
+
+    with path.open(encoding="utf-8-sig") as f:
+        return json.load(f, object_pairs_hook=unique_fields)
 
 
 def aggregate(batch):
@@ -83,18 +99,30 @@ def netsolp(batch, c, tmp, log):
         log,
     )
     with result.open(encoding="utf-8-sig", newline="") as f:
-        for row in csv.DictReader(f):
-            key = row["sid"]
+        try:
+            reader = csv.DictReader(f, strict=True)
+            fields = reader.fieldnames or []
+            required = {"sid", "fasta", "predicted_solubility", "predicted_usability"}
             require(
-                row["fasta"] == batch[key], "NetSolP returned a different or truncated sequence"
+                len(set(fields)) == len(fields) and required <= set(fields),
+                "Missing or duplicate NetSolP CSV columns",
             )
-            yield (
-                key,
-                {
-                    "solubility": num(row["predicted_solubility"], True),
-                    "usability": num(row["predicted_usability"], True),
-                },
-            )
+            for row in reader:
+                require(None not in row and None not in row.values(), "Ragged NetSolP CSV row")
+                key = row["sid"]
+                require(key in batch, "Unknown NetSolP sequence ID")
+                require(
+                    row["fasta"] == batch[key], "NetSolP returned a different or truncated sequence"
+                )
+                yield (
+                    key,
+                    {
+                        "solubility": num(row["predicted_solubility"], True),
+                        "usability": num(row["predicted_usability"], True),
+                    },
+                )
+        except csv.Error as error:
+            raise ValueError(f"Malformed NetSolP CSV: {error}") from error
 
 
 def deepstabp(batch, c, tmp, log):
@@ -119,8 +147,13 @@ def deepstabp(batch, c, tmp, log):
         "frame.to_json(sys.argv[2],orient='records',double_precision=13)\n"
     )
     external([c["python"], "-c", worker, str(request), str(response)], c["api_dir"], log)
-    for row in read_json(response):
-        yield row["Protein"], {"Tm_C": num(row["Tm"])}
+    rows = _prediction_json(response)
+    require(isinstance(rows, list), "Expected a list of DeepSTABp results")
+    for row in rows:
+        require(isinstance(row, dict) and {"Protein", "Tm"} <= row.keys(), "Bad DeepSTABp row")
+        key = row["Protein"]
+        require(isinstance(key, str) and key in batch, "Unknown DeepSTABp protein ID")
+        yield key, {"Tm_C": num(row["Tm"])}
 
 
 def stoic(batch, c, tmp, log):
@@ -147,15 +180,29 @@ def stoic(batch, c, tmp, log):
         command.extend(["--device", c["device"]])
     external(command, tmp, log)
     for key, sequence in batch.items():
-        data = read_json(target / f"{key}.json")
+        data = _prediction_json(target / f"{key}.json")
         require(isinstance(data, list) and 1 <= len(data) <= 3, "Unexpected Stoic output")
-        options = []
+        ranked = []
         for entry in data:
-            require(set(entry) == {"rank", "probability", sequence}, "Wrong chain in Stoic results")
+            require(
+                isinstance(entry, dict) and set(entry) == {"rank", "probability", sequence},
+                "Missing field or wrong chain in Stoic results",
+            )
             n = num(entry[sequence])
             require(n >= 1 and n.is_integer(), "Invalid copy number")
-            options.append((int(n), num(entry["probability"], True)))
-        require(len(set(n for n, p in options)) == len(options), "Duplicate oligomeric state")
+            ranked.append((num(entry["rank"]), int(n), num(entry["probability"], True)))
+        # Stoic sums per-chain ranks. Our one-chain inputs have ranks 1.0, 2.0, ...
+        ranked.sort()
+        require(
+            all(rank == i for i, (rank, _, _) in enumerate(ranked, 1)),
+            "Expected unique consecutive Stoic ranks starting at 1",
+        )
+        options = [(n, p) for _, n, p in ranked]
+        require(len({n for n, _ in options}) == len(options), "Duplicate oligomeric state")
+        scores = [p for _, p in options]
+        require(scores == sorted(scores, reverse=True), "Stoic ranks conflict with probabilities")
+        # Top-k probabilities can omit mass. Allow float32 roundoff at unity.
+        require(sum(scores) <= 1 + 1e-6, "Stoic probabilities sum to more than one")
         yield (
             key,
             {
