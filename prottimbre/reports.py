@@ -1,4 +1,4 @@
-"""Create a per-chain table, a DesignChord evidence file and a run manifest."""
+"""Write per-chain results, predictions and measurements, and the run manifest."""
 
 import csv
 import io
@@ -181,7 +181,7 @@ def report(records, stats, config, args, measured, residues, structure_stats):
         "structure": structure_stats or None,
         "aggregation_axis": args.aggregation_axis if args.pareto else None,
         "version": VERSION,
-        "input_type": "designchord" if args.run else ("fasta" if args.fasta else "structure"),
+        "input_type": "fasta" if args.fasta else "structure",
         "rows": len(records),
         "unique_sequences": len({r["seq_sha256"] for r in records}),
         "models": {n: public_settings(c) for n, c in config.items()},

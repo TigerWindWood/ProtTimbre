@@ -24,12 +24,6 @@ def assess(args):
         args.aggregation_axis == "Na4vSS" or args.structure and args.pareto,
         "The structural axis requires --structure and --pareto",
     )
-    if args.run:
-        forbidden = [args.run.resolve() / x for x in ("report", "inputs", "af3")]
-        require(
-            not any(args.out.is_relative_to(d) for d in forbidden),
-            "Use a separate properties directory",
-        )
     for source in (args.measurements, args.fasta, args.metadata, args.config, args.structure):
         if source:
             require(
@@ -71,8 +65,6 @@ def assess(args):
             notes.append("interpret_Tm_and_state_with_caution")
         if m["protein_class"] == "unspecified":
             notes.append("class_unverified")
-        if args.run:
-            notes.append("individual_chain")
         records.append(
             dict(
                 job=job,
@@ -111,7 +103,7 @@ def build_parser():
         "--structure",
         "--structures",
         type=Path,
-        help="PDB/mmCIF file or directory, optionally checked against FASTA or a run",
+        help="PDB/mmCIF file or directory, optionally checked against FASTA",
     )
     a.add_argument("--plddt", action="store_true", help="Interpret CA B values as predicted pLDDT")
     a.add_argument(
@@ -123,11 +115,9 @@ def build_parser():
         default="Na4vSS",
         help="Lower-is-better axis in the Pareto comparison",
     )
-    choice = a.add_mutually_exclusive_group()
-    choice.add_argument("--fasta", type=Path, help="Each FASTA record is an independent protein")
-    choice.add_argument("--run", type=Path, help="DesignChord directory containing plan.json")
+    a.add_argument("--fasta", type=Path, help="Each FASTA record is an independent protein")
     a.add_argument("-o", "--out", type=Path, required=True)
-    a.add_argument("--chain", help="Select an author chain ID present in all structures or jobs")
+    a.add_argument("--chain", help="Select an author chain ID present in all input structures")
     a.add_argument("--config", type=Path, help="JSON with local model locations")
     a.add_argument("--only", nargs="+", choices=TOOLS, help="Run a subset of configured tools")
     a.add_argument("--ph", type=float, default=7.0, help="Charge calculation only (default 7)")

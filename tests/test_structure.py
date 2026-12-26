@@ -83,9 +83,9 @@ class Geometry(unittest.TestCase):
             self.assertEqual(row["structure_status"], "ok")
         b = self.runstructure(self.pdb, "--chain", "B")[0]
         self.assertEqual(b["buried_by_partners_A2"], rows[1]["buried_by_partners_A2"])
-        self.assertEqual(
-            json.loads((self.dest / "manifest.json").read_text())["structure"]["cache_hits"], 1
-        )
+        manifest = json.loads((self.dest / "manifest.json").read_text())
+        self.assertEqual(manifest["input_type"], "structure")
+        self.assertEqual(manifest["structure"]["cache_hits"], 1)
         self.assertEqual(len(table(self.dest / "residues.tsv")), 6)
 
     def test_verify_multichain_residue_counts(self):
@@ -143,6 +143,16 @@ class Geometry(unittest.TestCase):
         self.assertEqual((b["job"], b["chain"]), ("sample", "B"))
         fa.write_text(">sample\nCAAAAA\n")
         self.runstructure(self.pdb, "--fasta", fa, "--chain", "B", code=1)
+
+    def test_pairing_by_fasta_id(self):
+        fixture(self.pdb)
+        fixture(self.base / "second_model.pdb")
+        fa = self.base / "references.fasta"
+        fa.write_text(">second\nAAAAAA\n>probe\nAAAAAA\n")
+        rows = self.runstructure(self.base, "--fasta", fa)
+        self.assertEqual([row["job"] for row in rows], ["second", "probe"])
+        fa.write_text(">second\nAAAAAA\n>probe\nCAAAAA\n")
+        self.runstructure(self.base, "--fasta", fa, code=1)
 
     def test_aggregation_mask_matches_protpy_counts(self):
         rng = random.Random(17)

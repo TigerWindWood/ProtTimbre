@@ -26,7 +26,7 @@ FIELDS = {
     "deepstabp": ["Tm_C"],
     "stoic": ["copies", "top1_score", "top3"],
 }
-# Only the main value for each property goes to the DesignChord long table.
+# Each property contributes one primary prediction to biophysics.tsv.
 ENDPOINTS = {
     "solubility": ("netsolp", "solubility", "score", "E. coli expressed protein, solubility S"),
     "soluble_expression": (

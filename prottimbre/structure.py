@@ -310,10 +310,7 @@ def compute(path, plddt, points):
 def collect_structures(args, expected):
     """A structure-only run gets identifiers from filenames. Matched inputs use sequence identity."""
     paths = coord_paths(args.structure)
-    targets = {}
-    if expected:
-        for job, chain, seq in expected:
-            targets.setdefault(job, {})[chain] = seq
+    targets = {job: seq for job, _, seq in expected}
     jobs = {}
     if targets:
         for job in targets:
@@ -356,9 +353,7 @@ def collect_structures(args, expected):
                         "INSERT OR REPLACE INTO surfaces VALUES(?,?)", (cachekey, canonical(chains))
                     )
             selected = [args.chain] if args.chain else list(chains)
-            if args.run:
-                selected = list(targets[job])
-            if args.fasta:
+            if targets:
                 require(
                     len(selected) == 1,
                     f"{job}: select a single chain with --chain for paired FASTA input",
@@ -368,11 +363,8 @@ def collect_structures(args, expected):
                 require(re.fullmatch(r"[a-zA-Z0-9_.]+", name), f"Unsafe chain ID in {job}")
                 seq, summary, rows = chains[name]
                 if targets:
-                    reference = (
-                        targets[job][name] if args.run else next(iter(targets[job].values()))
-                    )
                     require(
-                        seq == reference,
+                        seq == targets[job],
                         f"{job} chain {name}: sequence mismatch, check construct, missing residues and chain ID",
                     )
                     if summary["sequence_source"] == "coordinate_break":

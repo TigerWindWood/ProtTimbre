@@ -59,6 +59,7 @@ class Pipeline(unittest.TestCase):
         self.assertAlmostEqual(float(b["Na4vSS"]), -162.4)
         self.assertEqual(b["nHS"], "0")
         self.assertEqual(a["seq_sha256"], c["seq_sha256"])
+        self.assertEqual(self.manifest()["input_type"], "fasta")
         self.assertEqual(self.manifest()["unique_sequences"], 2)
         self.assertEqual(a["solubility"], "")
         self.assertEqual(a["netsolp_status"], "disabled")
@@ -176,20 +177,12 @@ class Pipeline(unittest.TestCase):
         self.assertEqual(b["aggrescan_status"], "length_lt_5")
         self.assertEqual(a["Na4vSS"], "")
 
-    def test_plan_and_hash(self):
-        data = {"jobs": {"j1": {"job": "j1", "proteins": {"A": "ACDEFG", "B": "ACDEFG"}}}}
-        data["plan_id"] = digest(canonical(data))
-        p = self.root / "plan.json"
-        p.write_text(canonical(data))
-        cmd = ["assess", "--run", self.root, "-o", self.out]
-        self.assertEqual(self.call(*cmd), 0, self.log)
-        self.assertEqual(len(table(self.out / "biophysics.tsv")), 2)
-        self.assertEqual(self.call(*cmd, "--chain", "B"), 0, self.log)
-        self.assertEqual(table(self.out / "properties.tsv")[0]["chain"], "B")
-        self.assertEqual(self.call(*cmd, "--chain", "C"), 1)
-        data["jobs"]["j1"]["proteins"]["B"] = "VVD"
-        p.write_text(canonical(data))
-        self.assertEqual(self.call(*cmd), 1)
+    def test_assess_requires_sequence_or_structure(self):
+        self.assertEqual(self.call("assess", "-o", self.out), 1)
+        self.assertIn("Supply --structure or --fasta", self.log)
+        self.go("--chain", "B", code=1)
+        self.assertIn("--chain requires --structure", self.log)
+        self.assertFalse(self.out.exists())
 
     def test_mixed_and_missing_context(self):
         self.fasta.write_text(">a\n" + "D" * 1023 + "\n>b\nNNDPFT\n")

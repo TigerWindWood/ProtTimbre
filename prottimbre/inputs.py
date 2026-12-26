@@ -4,47 +4,32 @@ import csv
 import os
 import re
 
-from .common import TOOLS, canonical, digest, read_json, require
+from .common import TOOLS, read_json, require
 
 
 def inputs(args):
-    """Keep the upstream job identity even if multiple jobs share the same chain."""
-    items = []
-    if args.run:
-        plan = read_json(args.run / "plan.json")
-        stamp = plan.pop("plan_id")
-        require(stamp == digest(canonical(plan)), "DesignChord plan hash mismatch")
-        for key, job in plan["jobs"].items():
-            require(key == job["job"], "Inconsistent job ID")
-            for chain, seq in job["proteins"].items():
-                if not args.chain or chain == args.chain:
-                    items.append((key, chain, seq))
-        if args.chain:
-            require(
-                len(items) == len(plan["jobs"]), "Selected chain is missing from at least one job"
-            )
-    elif args.fasta:
-        require(not args.chain or args.structure, "--chain requires --run or --structure")
-        seqs = {}
-        name = None
-        for raw in args.fasta.read_text(encoding="utf-8-sig").splitlines():
-            line = raw.strip()
-            if not line:
-                continue
-            if line.startswith(">"):
-                parts = line[1:].split()
-                require(parts, "Missing FASTA ID")
-                name = parts[0]
-                require(name not in seqs, f"Duplicate FASTA ID: {name}")
-                seqs[name] = []
-            else:
-                require(name is not None, "Sequence before first header")
-                seqs[name].append("".join(line.split()).upper())
-        items = [(job, "A", "".join(parts)) for job, parts in seqs.items()]
-    elif not args.structure:
-        raise ValueError("Supply --structure, --fasta or --run")
-    if args.run or args.fasta:
-        require(items, "No input records")
+    """Read FASTA records or defer sequence extraction to the structure reader."""
+    if not args.fasta:
+        require(args.structure, "Supply --structure or --fasta")
+        return []
+    require(not args.chain or args.structure, "--chain requires --structure")
+    seqs = {}
+    name = None
+    for raw in args.fasta.read_text(encoding="utf-8-sig").splitlines():
+        line = raw.strip()
+        if not line:
+            continue
+        if line.startswith(">"):
+            parts = line[1:].split()
+            require(parts, "Missing FASTA ID")
+            name = parts[0]
+            require(name not in seqs, f"Duplicate FASTA ID: {name}")
+            seqs[name] = []
+        else:
+            require(name is not None, "Sequence before first header")
+            seqs[name].append("".join(line.split()).upper())
+    items = [(job, "A", "".join(parts)) for job, parts in seqs.items()]
+    require(items, "No input records")
     validate_items(items)
     return items
 
