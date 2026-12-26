@@ -315,6 +315,42 @@ def compute(path, plddt, points):
     return result
 
 
+def read_chains(path, args, db):
+    """A preview parses sequence mapping without loading or calculating surface areas."""
+    if args.dry_run:
+        _, parsed, _ = parse(path)
+        chains = {
+            name: (seq, {"sequence_source": source}, [])
+            for name, (seq, _, source, _) in parsed.items()
+        }
+        return chains, {}, False
+
+    filehash = checksum(path)
+    cachekey = digest(
+        canonical([VERSION, filehash, args.plddt, args.sasa_points, "protein-heavy-atoms-v3"])
+    )
+    if args.refresh:
+        with db:
+            db.execute("DELETE FROM surfaces WHERE id=?", (cachekey,))
+        old = None
+    else:
+        old = db.execute("SELECT result FROM surfaces WHERE id=?", (cachekey,)).fetchone()
+    if old:
+        chains = json.loads(old[0])
+    else:
+        chains = compute(path, args.plddt, args.sasa_points)
+        with db:
+            db.execute("INSERT OR REPLACE INTO surfaces VALUES(?,?)", (cachekey, canonical(chains)))
+    # Partner atoms affect exposure even when --chain hides their rows.
+    # Derive the status from all cached summaries before selecting chains.
+    statuses = {summary["structure_status"] for _, summary, _ in chains.values()}
+    if "insufficient_atoms" in statuses:
+        assembly_status = "insufficient_atoms"
+    else:
+        assembly_status = "ok" if statuses == {"ok"} else "partial"
+    return chains, dict(structure_sha256=filehash, assembly_status=assembly_status), bool(old)
+
+
 def collect_structures(args, expected):
     """A structure-only run gets identifiers from filenames. Matched inputs use sequence identity."""
     paths = coord_paths(args.structure)
@@ -334,39 +370,16 @@ def collect_structures(args, expected):
     by_chain = {}
     per_residue = []
     hits = 0
-    cache = args.cache or args.out / "cache.sqlite"
-    cache.parent.mkdir(parents=True, exist_ok=True)
-    db = sqlite3.connect(cache, timeout=60)
+    db = None
     try:
-        db.execute("CREATE TABLE IF NOT EXISTS surfaces (id TEXT PRIMARY KEY,result TEXT)")
+        if not args.dry_run:
+            cache = args.cache or args.out / "cache.sqlite"
+            cache.parent.mkdir(parents=True, exist_ok=True)
+            db = sqlite3.connect(cache, timeout=60)
+            db.execute("CREATE TABLE IF NOT EXISTS surfaces (id TEXT PRIMARY KEY,result TEXT)")
         for job, path in jobs.items():
-            filehash = checksum(path)
-            cachekey = digest(
-                canonical(
-                    [VERSION, filehash, args.plddt, args.sasa_points, "protein-heavy-atoms-v3"]
-                )
-            )
-            old = (
-                None
-                if args.refresh
-                else db.execute("SELECT result FROM surfaces WHERE id=?", (cachekey,)).fetchone()
-            )
-            if old:
-                hits += 1
-                chains = json.loads(old[0])
-            else:
-                chains = compute(path, args.plddt, args.sasa_points)
-                with db:
-                    db.execute(
-                        "INSERT OR REPLACE INTO surfaces VALUES(?,?)", (cachekey, canonical(chains))
-                    )
-            # Partner atoms affect exposure even when --chain hides their rows.
-            # Derive the status from all cached summaries before selecting chains.
-            statuses = {summary["structure_status"] for _, summary, _ in chains.values()}
-            if "insufficient_atoms" in statuses:
-                assembly_status = "insufficient_atoms"
-            else:
-                assembly_status = "ok" if statuses == {"ok"} else "partial"
+            chains, assembly, hit = read_chains(path, args, db)
+            hits += int(hit)
             selected = [args.chain] if args.chain else list(chains)
             if targets:
                 require(
@@ -386,12 +399,11 @@ def collect_structures(args, expected):
                     if summary["sequence_source"] == "coordinate_break":
                         summary["sequence_source"] = "verified_input"
                 items.append((job, name, seq))
-                by_chain[job, name] = dict(
-                    summary, structure_sha256=filehash, assembly_status=assembly_status
-                )
+                by_chain[job, name] = dict(summary, **assembly)
                 per_residue.extend(dict(job=job, chain=name, **r) for r in rows)
     finally:
-        db.close()
+        if db is not None:
+            db.close()
     return (
         items,
         by_chain,

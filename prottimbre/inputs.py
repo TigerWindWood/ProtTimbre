@@ -88,6 +88,15 @@ def configure(args):
         else:
             continue
         require(required <= set(c) <= keys, f"{name}: check config keys. Expected {sorted(keys)}")
+        if name == "stoic":
+            model = c["model"]
+            require(isinstance(model, str) and model.strip(), "Missing Stoic model")
+            model = os.path.expanduser(os.path.expandvars(model))
+            require(
+                os.path.isabs(model) or re.fullmatch(r"[\w-][\w.-]*(/[\w-][\w.-]*)?", model),
+                "Use an absolute Stoic model directory or a Hub model ID",
+            )
+            c["model"] = model
         for field in set(c) & {"python", "executable", "server", "models", "api_dir"}:
             # Do not resolve python symlinks; venv paths must stay intact.
             val = os.path.expanduser(os.path.expandvars(c[field]))
@@ -105,7 +114,7 @@ def contexts(items, args):
     by_id = {(job, chain): {f: getattr(args, f) for f in META} for job, chain, _ in items}
     if args.metadata:
         with args.metadata.open(encoding="utf-8-sig", newline="") as f:
-            reader = csv.DictReader(f, delimiter="\t")
+            reader = csv.DictReader(f, delimiter="\t", strict=True)
             keys = reader.fieldnames or []
             require(
                 len(keys) == len(set(keys))

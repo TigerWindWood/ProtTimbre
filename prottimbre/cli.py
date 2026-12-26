@@ -9,7 +9,7 @@ from pathlib import Path
 from . import __version__
 from .common import AA, TOOLS, digest, require
 from .coverage import print_coverage
-from .engine import solve
+from .engine import preview, solve
 from .inputs import CLASSES, configure, contexts, inputs, validate_items
 from .reports import measurements, report
 
@@ -78,6 +78,8 @@ def assess(args):
                 scope_note=",".join(notes),
             )
         )
+    if args.dry_run:
+        return preview(config, records, sequences, args)
     args.out.mkdir(exist_ok=True, parents=True)
     stats = solve(config, records, sequences, args)
     summary = report(records, stats, config, args, measured, residues, structure_stats)
@@ -141,6 +143,11 @@ def build_parser():
     )
     a.add_argument("--cache", type=Path, help="Reuse this SQLite file across runs")
     a.add_argument("--refresh", action="store_true", help="Recalculate cached predictions")
+    a.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Validate inputs and estimate eligibility and batches without inference or writes",
+    )
     a.add_argument(
         "--batch-size", type=int, default=512, help="Distinct inputs per model invocation"
     )

@@ -62,6 +62,12 @@ Each distinct job and chain contributes one opportunity per endpoint, even when 
 
 In `manifest.json`, `coverage.by_property` records the prediction count, the number of experimental records (including replicates) and the frequency of each model status. An experimental record never fills a missing prediction. The two NetSolP endpoints have separate entries even though they share a model invocation. The original `predictions_per_property` counts are retained. The `stats` section counts distinct model requests for computed, cached and failed results, so it can differ from row counts.
 
+### Preview eligibility
+
+Run `assess` with the same input arguments and `-o` as the intended assessment, adding `--dry-run`. ProtTimbre reads input files and validates the configuration schema, chain IDs and sequence mappings. It skips SASA calculations, executable and checkpoint checks, SQLite access and report generation. The counts assume an empty cache. Repeated sequences with different source temperatures or TPP modes create separate DeepSTABp requests.
+
+A disabled predictor does not contribute any endpoints. One eligible NetSolP request contributes both S and U for every matching row. If a row is skipped with `needs_ecoli_host`, specify `--host ecoli` only when that host is appropriate. For `needs_growth_c_and_mode`, check the source growth temperature and the TPP context. Keep unknown conditions unspecified. A complete preview cannot guarantee inference success.
+
 ## Verify an archived assessment
 
 ```bash
@@ -70,7 +76,7 @@ prottimbre verify runs/demo --json
 prottimbre verify runs/demo --require-all
 ```
 
-Keep the original `manifest.json`, `properties.tsv`, `biophysics.tsv` and, for coordinate input, `residues.tsv` together. Verification reads these files without loading checkpoints or opening a cache. It compares SHA-256 digests, checks row and sequence counts, reconciles predicted values and their contexts with the evidence table, validates measured records and checks the number of observed residues per chain. It also detects a stale residue table in a sequence-only directory. For earlier manifests without `coverage`, the command derives the counts in memory and leaves the files unchanged.
+Keep the original `manifest.json`, `properties.tsv`, `biophysics.tsv` and, for coordinate input, `residues.tsv` together. Verification reads these files without loading checkpoints or opening a cache. It compares SHA-256 digests, checks row and sequence counts, reconciles predicted values and their contexts with the evidence table, validates measured records and checks the number of observed residues per chain. It checks that auxiliary values agree with tool status, that probabilities and Stoic ranks are consistent, and that observed residue positions increase within each chain without duplicates. Gaps in partial models are allowed. It also detects a stale residue table in a sequence-only directory. For earlier manifests without `coverage`, the command derives the counts in memory and leaves the files unchanged.
 
 Exit status 1 indicates invalid or inconsistent results. Status 2 indicates that a model failed during the original assessment. Status 3 indicates incomplete coverage when `--require-all` is requested. Otherwise the status is 0. The JSON summary goes to standard output. File agreement depends on a trusted manifest. It does not authenticate the source of the data.
 
@@ -90,10 +96,14 @@ The label file has `job`, `chain` and `label` with one prespecified outcome per 
 
 | Task | Metrics |
 | --- | --- |
-| `binary` | AUROC, average precision (stepwise PR area), prevalence. Add a prespecified `--threshold` for accuracy and MCC. A separate `--baseline-threshold` is supported. |
+| `binary` | AUROC, average precision (stepwise PR area), prevalence. Add a prespecified `--threshold` for accuracy, balanced accuracy, sensitivity, specificity and MCC. A separate `--baseline-threshold` is supported. |
 | `multiclass` | Accuracy, macro-F1 and MCC for exact class labels. For `copies` use integer strings as labels. |
 | `association` | Spearman and Pearson for two continuous scales |
 | `regression` | MAE, RMSE, Spearman and Pearson. Use matching physical units. |
+
+The two identifier columns cannot serve as labels or scores. A score and its reference label cannot point to the very same column in one file. Separate tables can reuse a column name. Always verify that your labels come from independent observations. Copying predictions into another column or file defeats this check.
+
+For binary labels the positive class is 1. By default larger scores rank first and a value at or above the threshold is positive. Set `--lower-is-positive` or `--baseline-lower-is-positive` independently to reverse ranking and use values at or below the corresponding threshold. Enter thresholds in the original units. Choose the direction before inspecting results. Sensitivity is recall for class 1, specificity is recall for class 0, and balanced accuracy is their mean.
 
 When either score is a surface measurement or `mean_CA_pLDDT`, the benchmark checks the available `structure_status` and `assembly_status` columns. Records with a non-`ok` status are counted in `excluded.incomplete_structure`. To explore the effect of including such records, repeat with `--include-partial-structures` and inspect `n_incomplete_structures_used`. Missing scores remain excluded. Older or external tables may lack one or both status columns. In those cases the benchmark can apply only the checks supported by the supplied columns. Sequence-only comparisons do not apply structural exclusions.
 

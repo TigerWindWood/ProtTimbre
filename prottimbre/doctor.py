@@ -50,7 +50,7 @@ def check(name, c):
         yield "missing executable"
     elif name != "stoic":
         packages = (
-            ["torch", "pandas", "numpy", "onnxruntime"]
+            ["torch", "pandas", "numpy", "onnxruntime", "esm"]
             if name == "netsolp"
             else [
                 "Bio",
@@ -71,7 +71,8 @@ def check(name, c):
         if result.returncode:
             yield "could not run Python dependency check"
         elif result.stdout:
-            yield "missing packages " + " ".join(result.stdout.split())
+            missing = ["esm (fair-esm)" if s == "esm" else s for s in result.stdout.split()]
+            yield "missing packages " + " ".join(missing)
     if name == "netsolp":
         files = [Path(c["server"]) / f for f in ("predict.py", "data.py")] + list(net_files(c))
     elif name == "deepstabp":
