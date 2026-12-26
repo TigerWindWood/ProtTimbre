@@ -93,3 +93,9 @@ prottimbre benchmark --predictions runs/library/properties.tsv \
 ## Reproducibility
 
 Run `python -m unittest discover -s tests -v` after installing the benchmark extra. The tests distinguish live CPU calculations from fixture-based checks of external interfaces. Model weights and local datasets are excluded from the repository. See [evaluation notes](docs/evaluation.md) for limitations, test scope and source references.
+
+## Citing ProtTimbre
+
+Use **Cite this repository** on GitHub to copy the software citation in APA or BibTeX format.
+The [citation metadata](CITATION.cff) identifies the package version. For work based on a
+source checkout, also record the commit reported by `git rev-parse HEAD` in that checkout.
