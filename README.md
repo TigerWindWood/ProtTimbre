@@ -50,7 +50,35 @@ prottimbre table --fasta proteins.fasta --config config.local.json \
 
 Choose a new filename for each table. The default cache and logs are temporary.
 Pass `--cache` to reuse a separate database. Use `--metadata` for per-record conditions.
-Use `assess` for structure analysis, measurements, persistent logs or verifiable reports.
+Use `assess` for residue-level structure analysis, measurements, persistent logs or verifiable reports.
+
+### Compare solubility with and without a supplied structure
+
+Give `table` a PDB or mmCIF file, or a directory of them. ProtTimbre reads the
+sequence from the first model and writes one row per file. No separate FASTA or
+folding software is required. Select a single protein with `--chain A` for a
+multichain file. Use `--plddt` only when the B-factor field contains pLDDT on
+the 0–100 scale.
+
+```bash
+prottimbre table --structure structures/ -o runs/geometry.tsv
+```
+
+For paired scores, configure [NetSolP](docs/models.md) with `"model": "Distilled"`
+and select `--host ecoli`. Add all four extra methods to include the five-model
+comparison. The example below also requests both TPP modes.
+
+```bash
+prottimbre table --structure structures/ --config config.local.json \
+  --solubility-config config.local.solubility.json --host ecoli \
+  --growth-c 25 --mode Both --require-all -o runs/paired.tsv
+```
+
+Compare `ensemble_seq` with `ensemble_3d` and `netsolp_calibrated_seq` with
+`netsolp_calibrated_3d`. The original per-model scores remain separate.
+Only the paired solubility scores use coordinates. Check `structure_status`
+and `issues` for missing values. Supplying only FASTA preserves the existing
+sequence table. See [input checks and calibration limits](docs/paired-structures.md).
 
 ### Compare multiple solubility methods
 
