@@ -18,6 +18,9 @@ prottimbre = "prottimbre.cli:main"
 
 [project.urls]
 Repository = "https://github.com/TigerWindWood/ProtTimbre"
+Documentation = "https://github.com/TigerWindWood/ProtTimbre#readme"
+Issues = "https://github.com/TigerWindWood/ProtTimbre/issues"
+Citation = "https://github.com/TigerWindWood/ProtTimbre/blob/main/CITATION.cff"
 
 [tool.setuptools]
 packages = ["prottimbre"]
