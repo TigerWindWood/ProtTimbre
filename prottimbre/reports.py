@@ -18,11 +18,13 @@ from .inputs import META
 def atomic_text(path, content):
     path = Path(path)
     path.parent.mkdir(exist_ok=True, parents=True)
-    with tempfile.NamedTemporaryFile(
-        "w", dir=path.parent, encoding="utf-8", delete=False, newline=""
-    ) as f:
-        f.write(content)
-    os.replace(f.name, path)
+    fd, temporary = tempfile.mkstemp(dir=path.parent, prefix=".writing-")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="") as f:
+            f.write(content)
+        os.replace(temporary, path)
+    finally:
+        Path(temporary).unlink(missing_ok=True)
 
 
 def tsv(rows, columns):
