@@ -3,7 +3,6 @@
 import csv
 import hashlib
 import io
-import json
 from collections import Counter
 from pathlib import Path
 
@@ -12,6 +11,7 @@ from .archive import open_report
 from .common import COLUMNS, FIELDS, TOOLS, require
 from .coverage import print_coverage, summarize
 from .reports import predicted, validate_measurements
+from .verification_report import export_report, summary_json
 
 
 def add_command(sub):
@@ -20,6 +20,7 @@ def add_command(sub):
         "directory", metavar="SOURCE", type=Path, help="Assessment directory or ZIP archive"
     )
     parser.add_argument("--json", action="store_true", help="Write the summary to standard output")
+    parser.add_argument("-o", "--out", type=Path, help="New directory for a coverage report")
     parser.add_argument("--require-all", action="store_true", help="Return 3 for partial coverage")
     parser.set_defaults(func=verify)
 
@@ -165,11 +166,15 @@ def _check_results(report):
 def verify(args):
     result = check_results(args.directory)
     coverage = result["coverage"]
+    if args.out:
+        export_report(args.directory, args.out, result)
     if args.json:
-        print(json.dumps(result, indent=2, allow_nan=False))
+        print(summary_json(result), end="")
     else:
         print("File checksums and evidence records agree.")
         print_coverage(coverage)
+        if args.out:
+            print(f"Coverage report saved in {args.out}")
     if result["failed_tools"]:
         return 2
     if args.require_all and coverage["complete_rows"] != coverage["rows"]:
