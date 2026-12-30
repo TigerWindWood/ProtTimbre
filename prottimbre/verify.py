@@ -20,7 +20,9 @@ def add_command(sub):
         "directory", metavar="SOURCE", type=Path, help="Assessment directory or ZIP archive"
     )
     parser.add_argument("--json", action="store_true", help="Write the summary to standard output")
-    parser.add_argument("-o", "--out", type=Path, help="New directory for a coverage report")
+    parser.add_argument(
+        "-o", "--out", type=Path, help="Save HTML, SVG, TSV and JSON in a new directory"
+    )
     parser.add_argument("--require-all", action="store_true", help="Return 3 for partial coverage")
     parser.set_defaults(func=verify)
 
@@ -174,7 +176,7 @@ def verify(args):
         print("File checksums and evidence records agree.")
         print_coverage(coverage)
         if args.out:
-            print(f"Coverage report saved in {args.out}")
+            print(f"Open {args.out / 'index.html'} to view the coverage report.")
     if result["failed_tools"]:
         return 2
     if args.require_all and coverage["complete_rows"] != coverage["rows"]:

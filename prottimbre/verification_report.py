@@ -6,6 +6,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from .common import require
+from .coverage_view import coverage_html, coverage_svg
 from .reports import tsv
 
 STATES = ("computed", "cached", "disabled", "failed")
@@ -43,9 +44,12 @@ def export_report(source, directory, result):
         )
     require(not directory.exists() and not directory.is_symlink(), "Report destination exists")
     rows = list(coverage_rows(result["coverage"]))
+    svg = coverage_svg(result["coverage"], rows)
     files = {
         "summary.json": summary_json(result),
         "coverage.tsv": tsv(rows, COLUMNS),
+        "coverage.svg": svg,
+        "index.html": coverage_html(result, rows, svg),
     }
     directory.parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=directory.parent, prefix=".prottimbre-") as work:
