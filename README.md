@@ -6,7 +6,7 @@ Analyze a single protein or compare proteins across families and classes using a
 
 Each record retains its identifier, experimental context and the status of each calculation. When a sequence appears more than once under the same conditions, ProtTimbre reuses the sequence-based calculations.
 
-[Worked example](examples/1crn) · [Model setup](docs/models.md) · [Output and benchmarking](docs/evaluation.md)
+[Worked example](examples/1crn) · [Model setup](docs/models.md) · [Verify saved reports](#verify-saved-reports) · [Output and benchmarking](docs/evaluation.md)
 
 ## Quick start
 
@@ -113,11 +113,25 @@ A successful run can produce only a subset of the five predictions. The [1CRN ex
 
 The terminal announces each external batch before starting it. The run manifest records elapsed seconds per tool in `stats`. The terminal and `manifest.json` distinguish computed values, cached values, disabled models, failed calculations and the reasons for skipped records. [Coverage definitions](docs/evaluation.md#prediction-coverage) explain the counts.
 
-An existing results directory can be checked offline, including results from version 0.1.0. The command reads the saved tables and manifest without launching a predictor.
+### Verify saved reports
+
+Check an assessment directory or a ZIP archive offline. The verifier reads the
+manifest and tables without opening a model cache or launching a predictor.
+It also accepts results from version 0.1.0.
 
 ```bash
 prottimbre verify runs/demo
+prottimbre verify runs/demo --out runs/demo-coverage
 ```
+
+Open `runs/demo-coverage/index.html` for a breakdown of computed, cached,
+disabled and failed results across the five properties. The figure is also
+available as `coverage.svg`. Measurements are counted separately. The report
+summarizes availability and checks file consistency. It cannot establish
+predictive accuracy.
+
+Use a new output directory for each export. See the [archive guide](docs/evaluation.md#verify-an-archived-assessment)
+for compression, file checksums and machine-readable output.
 
 ## Start from a structure
 

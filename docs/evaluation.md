@@ -74,11 +74,44 @@ A disabled predictor does not contribute any endpoints. One eligible NetSolP req
 prottimbre verify runs/demo
 prottimbre verify runs/demo --json
 prottimbre verify runs/demo --require-all
+prottimbre verify runs/demo.zip --out runs/coverage
 ```
 
-Keep the original `manifest.json`, `properties.tsv`, `biophysics.tsv` and, for coordinate input, `residues.tsv` together. Verification reads these files without loading checkpoints or opening a cache. It compares SHA-256 digests, checks row and sequence counts, reconciles predicted values and their contexts with the evidence table, validates measured records and checks the number of observed residues per chain. It checks that auxiliary values agree with tool status, that probabilities and Stoic ranks are consistent, and that observed residue positions increase within each chain without duplicates. Gaps in partial models are allowed. It also detects a stale residue table in a sequence-only directory. For earlier manifests without `coverage`, the command derives the counts in memory and leaves the files unchanged.
+Keep `manifest.json`, `properties.tsv`, `biophysics.tsv` and, for coordinate
+input, `residues.tsv` together. The source can be a directory or a ZIP
+containing exactly one assessment. The ZIP may contain a surrounding folder.
+The verifier reads the tables beside the manifest without extracting files.
+It ignores unrelated files, including caches.
+
+Each report file may have a `.gz` suffix. The original names in the manifest
+stay unchanged. SHA-256 covers the original, uncompressed TSV bytes. A report
+containing both `properties.tsv` and `properties.tsv.gz` is ambiguous and fails
+verification. Keep one copy of each table.
+
+Verification compares checksums, checks row and sequence counts, reconciles predicted values and their contexts with the evidence table, validates measured records and checks the number of observed residues per chain. It checks that auxiliary values agree with tool status, that probabilities and Stoic ranks are consistent, and that observed residue positions increase within each chain without duplicates. Gaps in partial models are allowed. It also detects a stale residue table in a sequence-only directory. For earlier manifests without `coverage`, the command derives the counts in memory and leaves the files unchanged.
 
 Exit status 1 indicates invalid or inconsistent results. Status 2 indicates that a model failed during the original assessment. Status 3 indicates incomplete coverage when `--require-all` is requested. Otherwise the status is 0. The JSON summary goes to standard output. File agreement depends on a trusted manifest. It does not authenticate the source of the data.
+
+### Save a coverage report
+
+`--out` publishes all five files together in a new directory outside the source
+assessment. Existing destinations are left untouched. Invalid archives produce
+no report. A valid assessment with failed or missing predictions still produces
+a report and retains exit status 2 or 3 when applicable.
+
+| File | Contents |
+| --- | --- |
+| `index.html` | Offline report with an embedded figure, counts and any recorded tool failures |
+| `coverage.svg` | Scalable figure with one status bar per property |
+| `coverage.tsv` | Counts by property, including missing predictions and separate measurement counts |
+| `summary.json` | The same summary printed by `--json`, including the original status names |
+| `SHA256SUMS` | SHA-256 digests of the four exported files |
+
+Each bar spans all input rows. Computed and cached values count as predictions.
+Disabled and failed rows have separate columns. The `other` column groups
+remaining statuses, including skipped records. Measurements include replicates
+and can outnumber input rows. The export contains aggregate results and omits
+individual job IDs, sequences and measurement values.
 
 For purified samples, keep the batch identifier, assay, measurement conditions, unit and replicate identifier with the original observation. A purification usability score and a measured yield represent distinct quantities. Likewise, a thermal proteome profiling estimate and a transition temperature measured on a purified sample can describe different experimental systems. Verify comparability before pairing observations for a performance analysis.
 
