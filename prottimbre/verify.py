@@ -2,40 +2,64 @@
 
 import csv
 import hashlib
+import io
 import json
 from collections import Counter
 from pathlib import Path
 
 from .adapters import validate
-from .common import COLUMNS, FIELDS, TOOLS, read_json, require
+from .archive import open_report
+from .common import COLUMNS, FIELDS, TOOLS, require
 from .coverage import print_coverage, summarize
 from .reports import predicted, validate_measurements
 
 
 def add_command(sub):
     parser = sub.add_parser("verify", help="Check saved results and show endpoint coverage")
-    parser.add_argument("directory", type=Path, help="Existing assessment output directory")
+    parser.add_argument(
+        "directory", metavar="SOURCE", type=Path, help="Assessment directory or ZIP archive"
+    )
     parser.add_argument("--json", action="store_true", help="Write the summary to standard output")
     parser.add_argument("--require-all", action="store_true", help="Return 3 for partial coverage")
     parser.set_defaults(func=verify)
 
 
-def checked_table(path, checksum):
-    require(path.is_file() and not path.is_symlink(), f"Missing or unsafe file {path.name}")
-    sha = hashlib.sha256()
-    with path.open("rb") as fp:
-        for block in iter(lambda: fp.read(1024 * 1024), b""):
-            sha.update(block)
-    require(sha.hexdigest() == checksum, f"SHA-256 mismatch for {path.name}")
-    with path.open(encoding="utf-8", newline="") as fp:
-        reader = csv.DictReader(fp, delimiter="\t", strict=True)
-        header = reader.fieldnames or []
-        require(header and len(header) == len(set(header)), f"Invalid header in {path.name}")
-        if path.name == "biophysics.tsv":
-            require(header == COLUMNS, "Invalid evidence header")
-        for row in reader:
-            require(None not in row and None not in row.values(), f"Ragged row in {path.name}")
-            yield row
+class _HashedReader(io.RawIOBase):
+    """Hash the exact uncompressed bytes consumed by the CSV reader."""
+
+    def __init__(self, stream):
+        self.stream = stream
+        self.sha = hashlib.sha256()
+
+    def readable(self):
+        return True
+
+    def readinto(self, buffer):
+        count = self.stream.readinto(buffer)
+        self.sha.update(memoryview(buffer)[:count])
+        return count
+
+
+def checked_table(report, name, checksum):
+    with report.open(name) as raw:
+        stream = _HashedReader(raw)
+        with io.TextIOWrapper(io.BufferedReader(stream), encoding="utf-8-sig", newline="") as fp:
+            yield from _read_rows(fp, name)
+        require(stream.sha.hexdigest() == checksum, f"SHA-256 mismatch for {name}")
+
+
+def _read_rows(fp, name):
+    reader = csv.DictReader(fp, delimiter="\t", strict=True)
+    header = reader.fieldnames or []
+    require(
+        header and all(k.strip() for k in header) and len(header) == len(set(header)),
+        f"Invalid header in {name}",
+    )
+    if name == "biophysics.tsv":
+        require(header == COLUMNS, "Invalid evidence header")
+    for row in reader:
+        require(None not in row and None not in row.values(), f"Ragged row in {name}")
+        yield row
 
 
 def check_tool_fields(row, models):
@@ -64,19 +88,22 @@ def check_tool_fields(row, models):
 
 
 def check_results(directory):
-    path = directory / "manifest.json"
-    require(path.is_file() and not path.is_symlink(), "Missing or unsafe manifest.json")
-    manifest = read_json(path)
+    with open_report(directory) as report:
+        return _check_results(report)
+
+
+def _check_results(report):
+    manifest = report.manifest()
     files = {"properties.tsv", "biophysics.tsv"}
     if manifest["structure"] is not None:
         files.add("residues.tsv")
     else:
-        require(not (directory / "residues.tsv").exists(), "Unlisted residues.tsv in run directory")
+        require("residues.tsv" not in report.members, "Unlisted residues.tsv in run directory")
     hashes = manifest["sha256"]
     require(isinstance(hashes, dict) and set(hashes) == files, "Unexpected manifest file set")
 
     def table(name):
-        return checked_table(directory / name, hashes[name])
+        return checked_table(report, name, hashes[name])
 
     rows = list(table("properties.tsv"))
     require(rows and len(rows) == manifest["rows"], "Inconsistent row count")
