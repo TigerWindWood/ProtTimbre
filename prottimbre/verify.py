@@ -3,13 +3,14 @@
 import csv
 import hashlib
 import io
+import re
 from collections import Counter
 from pathlib import Path
 
 from .adapters import validate
 from .archive import open_report
 from .common import COLUMNS, FIELDS, TOOLS, require
-from .coverage import print_coverage, summarize
+from .coverage import combine_coverage, coverage_state, print_coverage, summarize
 from .reports import predicted, validate_measurements
 from .verification_report import export_report, summary_json
 
@@ -92,7 +93,8 @@ def check_tool_fields(row, models):
 
 def check_results(directory):
     with open_report(directory) as report:
-        return _check_results(report)
+        result, _, _ = _check_results(report)
+        return result
 
 
 def _check_results(report):
@@ -162,7 +164,55 @@ def _check_results(report):
     if "coverage" in manifest:
         require(coverage == manifest["coverage"], "Inconsistent coverage summary")
     failed = sorted(tool for tool in TOOLS if any(r[tool + "_status"] == "failed" for r in rows))
-    return {"verified_files": sorted(files), "coverage": coverage, "failed_tools": failed}
+    result = {"verified_files": sorted(files), "coverage": coverage, "failed_tools": failed}
+    return result, manifest, ids
+
+
+def check_collection(sources):
+    """Combine counts only after verifying each source and its record identities."""
+    seen = set()
+    version = None
+    summaries = []
+    details = []
+    failures = set()
+    for index, source in enumerate(sources, 1):
+        try:
+            with open_report(source) as report:
+                result, manifest, identities = _check_results(report)
+            label = manifest.get("version")
+            require(
+                isinstance(label, str) and re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9.!_+-]*", label),
+                "Missing or invalid ProtTimbre version",
+            )
+            require(version is None or label == version, "Mixed ProtTimbre versions")
+            require(seen.isdisjoint(identities), "Duplicate job and chain across assessments")
+        except (ValueError, KeyError, TypeError, OSError, csv.Error) as exc:
+            raise ValueError(f"Source {index}: {exc}") from exc
+        version = label
+        seen.update(identities)
+        coverage = result["coverage"]
+        summaries.append(coverage)
+        failures.update(result["failed_tools"])
+        details.append(
+            {
+                "source": index,
+                "status": "failed" if result["failed_tools"] else coverage_state(coverage),
+                "rows": coverage["rows"],
+                "complete_rows": coverage["complete_rows"],
+                "predicted": coverage["predicted"],
+                "possible": coverage["possible"],
+                "measurements": manifest["measurement_rows"],
+                "failed_tools": result["failed_tools"],
+                "sha256": manifest["sha256"],
+            }
+        )
+    require(details, "Provide at least one saved assessment")
+    return {
+        "version": version,
+        "sources": details,
+        "coverage": combine_coverage(summaries),
+        "failed_tools": sorted(failures),
+    }
 
 
 def verify(args):

@@ -38,10 +38,40 @@ def summarize(records, measured):
     }
 
 
+def combine_coverage(summaries):
+    """Pool verified counts without averaging percentages or reading individual values."""
+    summaries = tuple(summaries)
+    endpoints = {}
+    for prop in ENDPOINTS:
+        statuses = Counter()
+        predicted = measurements = 0
+        for summary in summaries:
+            item = summary["by_property"][prop]
+            statuses.update(item["statuses"])
+            predicted += item["predicted"]
+            measurements += item["measurements"]
+        endpoints[prop] = {
+            "predicted": predicted,
+            "measurements": measurements,
+            "statuses": dict(sorted(statuses.items())),
+        }
+    counts = {
+        key: sum(summary[key] for summary in summaries)
+        for key in ("rows", "complete_rows", "predicted", "possible")
+    }
+    return {**counts, "by_property": endpoints}
+
+
+def coverage_state(coverage):
+    if coverage["complete_rows"] == coverage["rows"]:
+        return "complete"
+    return "partial" if coverage["predicted"] else "none"
+
+
 def print_coverage(coverage):
     rows = coverage["rows"]
     complete = coverage["complete_rows"]
-    state = "complete" if complete == rows else "partial" if coverage["predicted"] else "none"
+    state = coverage_state(coverage)
     print(
         f"Prediction coverage {coverage['predicted']}/{coverage['possible']} ({state}). "
         f"Rows with all endpoints {complete}/{rows}."
