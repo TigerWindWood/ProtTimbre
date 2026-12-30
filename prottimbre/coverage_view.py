@@ -118,6 +118,26 @@ section{break-inside:avoid}table{font-size:11px}th,td{padding:6px 3px}}
 """
 
 
+def _assessment_table(result):
+    """Keep source numbering aligned with the command line and sources.tsv."""
+    records = []
+    for item in result["sources"]:
+        failures = ", ".join(escape(name) for name in item["failed_tools"]) or "—"
+        records.append(
+            f'<tr><th scope="row">{item["source"]}</th><td>{escape(item["status"])}</td>'
+            f"<td>{item['complete_rows']:,} / {item['rows']:,}</td>"
+            f"<td>{item['predicted']:,} / {item['possible']:,}</td>"
+            f"<td>{item['measurements']:,}</td><td>{failures}</td></tr>"
+        )
+    return f"""<section class="detail"><h2 id="sources">Verified assessments</h2>
+<p>ProtTimbre {escape(result["version"])} · Sources appear in input order.
+Download sources.tsv for the checksums of the original tables.</p>
+<table aria-labelledby="sources"><thead><tr><th scope="col">Source</th>
+<th scope="col">Status</th><th scope="col">Complete rows</th><th scope="col">Predictions</th>
+<th scope="col">Measurements</th><th scope="col">Failed tools</th></tr></thead>
+<tbody>{"".join(records)}</tbody></table></section>"""
+
+
 def coverage_html(result, rows, svg):
     """Embed the graphic so the HTML remains readable when copied on its own."""
     headings = ("predicted", "measurements", *PALETTE)
@@ -126,13 +146,19 @@ def coverage_html(result, rows, svg):
     for row in rows:
         numbers = "".join(f"<td>{row[name]:,}</td>" for name in headings)
         records.append(f'<tr><th scope="row">{LABELS[row["property"]]}</th>{numbers}</tr>')
+    if "sources" in result:
+        note = ""
+        assessments = "\n" + _assessment_table(result)
+        download = '<a href="sources.tsv" download>Sources (TSV)</a>\n'
+        subject = "One or more assessments"
+    else:
+        files = ", ".join(escape(item) for item in result["verified_files"])
+        note = f"<p>The saved manifest matches these files — {files}.</p>"
+        assessments = ""
+        download = ""
+        subject = "The original assessment"
     failed = ", ".join(escape(item) for item in result["failed_tools"])
-    warning = (
-        f'<p class="warning">The original assessment recorded failures for {failed}.</p>'
-        if failed
-        else ""
-    )
-    files = ", ".join(escape(item) for item in result["verified_files"])
+    warning = f'<p class="warning">{subject} recorded failures for {failed}.</p>' if failed else ""
     return f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -145,9 +171,9 @@ def coverage_html(result, rows, svg):
 <table aria-labelledby="counts"><thead><tr><th scope="col">Property</th>{cells}</tr></thead>
 <tbody>{"".join(records)}</tbody></table>
 <p>Other includes skipped records. The JSON summary lists the original status names.</p>
-<p>The saved manifest matches these files — {files}.</p></section>
+{note}</section>{assessments}
 <footer><strong>Report files</strong><nav aria-label="Downloads">
 <a href="coverage.svg" download>Figure (SVG)</a><a href="coverage.tsv" download>Table (TSV)</a>
-<a href="summary.json" download>Summary (JSON)</a><a href="SHA256SUMS" download>Checksums</a>
+{download}<a href="summary.json" download>Summary (JSON)</a><a href="SHA256SUMS" download>Checksums</a>
 </nav></footer></main></body></html>
 """

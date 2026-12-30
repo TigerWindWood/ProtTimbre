@@ -18,7 +18,11 @@ from .verification_report import export_report, summary_json
 def add_command(sub):
     parser = sub.add_parser("verify", help="Check saved results and show endpoint coverage")
     parser.add_argument(
-        "directory", metavar="SOURCE", type=Path, help="Assessment directory or ZIP archive"
+        "sources",
+        metavar="SOURCE",
+        nargs="+",
+        type=Path,
+        help="One or more assessment directories or ZIPs with distinct job and chain pairs",
     )
     parser.add_argument("--json", action="store_true", help="Write the summary to standard output")
     parser.add_argument(
@@ -216,14 +220,26 @@ def check_collection(sources):
 
 
 def verify(args):
-    result = check_results(args.directory)
+    if len(args.sources) == 1:
+        result = check_results(args.sources[0])
+    else:
+        result = check_collection(args.sources)
     coverage = result["coverage"]
     if args.out:
-        export_report(args.directory, args.out, result)
+        export_report(args.sources, args.out, result)
     if args.json:
         print(summary_json(result), end="")
     else:
         print("File checksums and evidence records agree.")
+        if "sources" in result:
+            print(
+                f"Verified {len(result['sources'])} assessments from ProtTimbre {result['version']}."
+            )
+            for row in result["sources"]:
+                print(
+                    f"  Source {row['source']} · {row['status']} · {row['rows']} rows · "
+                    f"{row['predicted']}/{row['possible']} predictions"
+                )
         print_coverage(coverage)
         if args.out:
             print(f"Open {args.out / 'index.html'} to view the coverage report.")

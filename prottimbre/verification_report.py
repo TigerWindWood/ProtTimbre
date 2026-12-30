@@ -1,7 +1,8 @@
-"""Publish aggregate coverage from an already verified assessment."""
+"""Publish aggregate coverage from verified assessments."""
 
 import hashlib
 import json
+from os import PathLike
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -11,6 +12,20 @@ from .reports import tsv
 
 STATES = ("computed", "cached", "disabled", "failed")
 COLUMNS = ("property", "rows", "predicted", "missing", "measurements", *STATES, "other")
+SOURCE_COLUMNS = (
+    "source",
+    "version",
+    "status",
+    "rows",
+    "complete_rows",
+    "predicted",
+    "possible",
+    "measurements",
+    "failed_tools",
+    "properties_sha256",
+    "biophysics_sha256",
+    "residues_sha256",
+)
 
 
 def coverage_rows(coverage):
@@ -34,14 +49,29 @@ def summary_json(result):
     return json.dumps(result, indent=2, allow_nan=False) + "\n"
 
 
+def source_rows(result):
+    """Identify input tables by checksum without publishing paths or job IDs."""
+    for source in result["sources"]:
+        row = dict(source)
+        hashes = row.pop("sha256")
+        row["version"] = result["version"]
+        row["failed_tools"] = ",".join(row["failed_tools"])
+        for name, checksum in hashes.items():
+            row[Path(name).stem + "_sha256"] = checksum
+        yield row
+
+
 def export_report(source, directory, result):
     """Stage all outputs together, leaving the source and existing destinations intact."""
-    source, directory = Path(source), Path(directory)
-    if source.is_dir():
-        require(
-            not directory.resolve().is_relative_to(source.resolve()),
-            "Choose a report destination outside the assessment directory",
-        )
+    sources = [source] if isinstance(source, (str, PathLike)) else source
+    directory = Path(directory)
+    target = directory.resolve()
+    for path in map(Path, sources):
+        if path.is_dir():
+            require(
+                not target.is_relative_to(path.resolve()),
+                "Choose a report destination outside the assessment directory",
+            )
     require(not directory.exists() and not directory.is_symlink(), "Report destination exists")
     rows = list(coverage_rows(result["coverage"]))
     svg = coverage_svg(result["coverage"], rows)
@@ -51,6 +81,8 @@ def export_report(source, directory, result):
         "coverage.svg": svg,
         "index.html": coverage_html(result, rows, svg),
     }
+    if "sources" in result:
+        files["sources.tsv"] = tsv(source_rows(result), SOURCE_COLUMNS)
     directory.parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=directory.parent, prefix=".prottimbre-") as work:
         staged = Path(work) / "report"
